@@ -1,0 +1,6 @@
+---
+// The script sets each title letter by letter for its entrance; without it, the title is plain text.
+interface Props { tag: "h1" | "h2" | "h3"; id: string; text: string }
+const { tag: Tag, id, text } = Astro.props;
+---
+<Tag id={id} tabindex="-1" data-title>{text}</Tag>

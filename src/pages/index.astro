@@ -1,14 +1,30 @@
 ---
+import Project from "../components/Project.astro";
 import Scene from "../components/Scene.astro";
 import Base from "../layouts/Base.astro";
-import { profile, scenes } from "../content/profile";
+import { profile, projects, scenes } from "../content/profile";
+const acts = ["I", "II", "III", "IV", "V", "VI"];
+// Every project is a scene of its own, played inside the fifth act, between its introduction and the final act.
+const work = scenes.findIndex(scene => scene.id === "work");
+const position = (act: number): number => act + (act > work ? projects.length : 0);
+const firstProject = work + 1;
+const nextLabel = projects.length && work === 0 ? projects[0]?.label : scenes[1]?.label;
 ---
-<Base title={`${profile.name} — ${profile.role}`} description="Six notes on building useful software. Khova Krishna Pilato, full stack engineer in Italy. Selected work in transport, banking and industry.">
-  <div class="stage" data-story>
-    <main>{scenes.map((scene, index) => <Scene scene={scene} index={index} />)}</main>
+<Base title={`${profile.name} — ${profile.role}`} description="Six acts on building useful software. Khova Krishna Pilato, full stack engineer in Italy. Work in transport, banking, industry and my own apps.">
+  <div class="stage" data-story data-tone={scenes[0]?.tone}>
+    <div class="sky" aria-hidden="true"><div class="sun"></div></div>
+    <main>
+      {scenes.slice(0, work + 1).map((scene, index) => <Scene scene={scene} index={index} position={position(index)} firstProject={firstProject} />)}
+      {projects.map((project, index) => <Project project={project} index={index} count={projects.length} act={work} />)}
+      {scenes.slice(work + 1).map((scene, i) => <Scene scene={scene} index={work + 1 + i} position={position(work + 1 + i)} firstProject={firstProject} />)}
+    </main>
     <nav class="chapters" aria-label="Chapters">
-      {scenes.map((scene, index) => <a href={`#${scene.id}`} data-go={String(index)}><span>{String(index + 1).padStart(2, "0")}</span>{" "}<span class="chapter-label">{scene.label}</span></a>)}
+      {scenes.map((scene, index) => <a href={`#${scene.id}`} data-go={String(position(index))} data-act={String(index)}><span class="act">{acts[index]}</span>{" "}<span class="chapter-label">{scene.label}</span></a>)}
     </nav>
+    <nav class="next" aria-label="Continue">
+      <a href={`#${scenes[1]?.id ?? ""}`} data-next data-target="1"><span class="next-kind" data-next-kind>Next</span> <span data-next-label>{nextLabel}</span> <span class="next-arrow" aria-hidden="true" data-next-arrow>↓</span></a>
+    </nav>
+    <div class="veil" aria-hidden="true" data-veil></div>
     <p class="sr-only" aria-live="polite" aria-atomic="true" data-announce></p>
   </div>
 </Base>

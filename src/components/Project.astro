@@ -1,0 +1,20 @@
+---
+import type { Project } from "../content/profile";
+import Title from "./Title.astro";
+interface Props { project: Project; index: number; count: number; act: number }
+const { project, index, count, act } = Astro.props;
+const place = (n: number): string => String(n).padStart(2, "0");
+---
+<section class="scene project-scene" id={project.id} data-scene={project.id} data-tone="dawn" data-act={String(act)} data-label={project.label} aria-labelledby={`${project.id}-title`}>
+  <div class="statement">
+    <p class="question reveal">{project.context}</p>
+    <Title tag="h3" id={`${project.id}-title`} text={project.title} />
+    <p class="aside reveal">{project.label}, {place(index + 1)} of {place(count)}</p>
+  </div>
+  <div class="reading">
+    <p class="prose reveal">{project.text}</p>
+    <p class="outcome reveal">{project.outcome}</p>
+    <p class="stack reveal">{project.stack}</p>
+    {project.links && <p class="project-links reveal">{project.links.map(link => <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>)}</p>}
+  </div>
+</section>

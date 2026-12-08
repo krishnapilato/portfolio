@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 const CHAPTERS = ["start", "latitudes", "restraint", "judgment", "work", "contact"];
+const PROJECTS = ["plico", "cherubini", "atm", "sea", "intesa", "capgemini", "independent", "portfolio"];
+const SCENES = [...CHAPTERS.slice(0, 5), ...PROJECTS, "contact"];
 const idle = async (page: Page): Promise<void> => {
   await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "idle");
 };
@@ -13,10 +15,10 @@ const ready = async (page: Page, path = ""): Promise<void> => {
 const chapter = async (page: Page, id: string): Promise<void> => {
   await expect(page.locator(`#${id}`)).toHaveAttribute("aria-hidden", "false");
   await idle(page);
-  await expect(page.locator(`#${id} h1, #${id} h2`)).toHaveCSS("opacity", "1");
+  await expect(page.locator(`#${id} :is(h1, h2, h3) .c`).last()).toHaveCSS("opacity", "1");
 };
 const visit = async (page: Page, index: number): Promise<void> => {
-  await page.locator(`.chapters [data-go="${index}"]`).click();
+  await page.locator(".chapters a").nth(index).click();
   await chapter(page, CHAPTERS[index] ?? "start");
 };
 const axe = (page: Page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]);
@@ -47,7 +49,7 @@ test("has accurate metadata and a single document title", async ({ page }) => {
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`all chapters and work panels pass accessibility with a ${colorScheme} system preference`, async ({ page }) => {
+  test(`all chapters and projects pass accessibility with a ${colorScheme} system preference`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme });
     await ready(page);
@@ -57,9 +59,10 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect((await axe(page).analyze()).violations, CHAPTERS[index]).toEqual([]);
     }
     await visit(page, 4);
-    for (const tab of await page.getByRole("tab").all()) {
-      await tab.click();
-      expect((await axe(page).analyze()).violations, (await tab.textContent()) ?? "Work panel").toEqual([]);
+    for (const id of PROJECTS) {
+      await page.keyboard.press("ArrowDown");
+      await chapter(page, id);
+      expect((await axe(page).analyze()).violations, id).toEqual([]);
     }
   });
 }
@@ -71,7 +74,7 @@ test("keyboard navigation and the chapter index agree", async ({ page }) => {
     await chapter(page, id);
   }
   await chapter(page, "judgment");
-  await expect(page.locator("[data-announce]")).toHaveText("4 of 6: The judgment is still yours.");
+  await expect(page.locator("[data-announce]")).toHaveText(`4 of ${SCENES.length}: The judgment is still yours.`);
   await expect(page.locator('.chapters [aria-current="step"]')).toHaveAttribute("href", "#judgment");
   await page.keyboard.press("Shift+Space");
   await chapter(page, "restraint");
@@ -133,78 +136,150 @@ test("deep links work and unknown fragments fall back safely", async ({ page }) 
 
 test("only the active chapter is interactive and focus follows departing content", async ({ page }) => {
   await ready(page, "#contact");
-  await expect(page.locator("[data-scene][inert]")).toHaveCount(5);
+  await expect(page.locator("[data-scene][inert]")).toHaveCount(SCENES.length - 1);
   await page.getByRole("link", { name: "GitHub", exact: true }).focus();
   await page.keyboard.press("Home");
   await chapter(page, "start");
   await expect(page.locator("h1")).toBeFocused();
 });
 
-test("work tabs support arrows without changing chapter", async ({ page }) => {
+test("each project has its own scene, reached from the work index or in sequence", async ({ page }) => {
   await ready(page, "#work");
-  const first = page.getByRole("tab", { name: "ATM Milano" });
-  await first.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "SEA Vision" })).toBeFocused();
-  await expect(page.getByRole("tabpanel")).toContainText("Angular 18");
-  await page.keyboard.press("End");
-  await expect(page.getByRole("tabpanel")).toContainText("PixelPaper");
+  await page.getByRole("link", { name: /^Intesa Sanpaolo/ }).click();
+  await chapter(page, "intesa");
+  await expect(page).toHaveURL(/#intesa$/);
+  await expect(page.locator("#intesa h3")).toHaveAccessibleName("Change a system people rely on.");
+  await expect(page.locator('.chapters [aria-current="step"]')).toHaveAttribute("href", "#work");
+  await page.keyboard.press("ArrowDown");
+  await chapter(page, "capgemini");
+  await page.keyboard.press("ArrowDown");
+  await chapter(page, "independent");
   await expect(page.getByRole("link", { name: "BiMap", exact: true })).toHaveAttribute("href", "https://github.com/krishnapilato/bimap");
-  await chapter(page, "work");
-  await page.keyboard.press("Home");
-  await expect(first).toBeFocused();
+  await expect(page.getByRole("navigation", { name: "Continue" }).getByRole("link")).toHaveText(/This portfolio/);
+  await page.keyboard.press("ArrowDown");
+  await chapter(page, "portfolio");
+  await expect(page.getByRole("navigation", { name: "Continue" }).getByRole("link")).toHaveText(/Final approach/);
+  await page.keyboard.press("ArrowDown");
+  await chapter(page, "contact");
 });
 
-test("contact links are safe and copying has an accessible result", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("the veil leaves the screen after every passage, in both directions", async ({ page }) => {
+  await ready(page);
+  const veil = page.locator("[data-veil]");
+  const offscreen = async (): Promise<void> => {
+    const box = await veil.evaluate(element => element.getBoundingClientRect().toJSON() as DOMRect);
+    expect(box.bottom <= 0 || box.top >= await page.evaluate(() => innerHeight)).toBe(true);
+  };
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowUp"]) {
+    await page.keyboard.press(key);
+    await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "transitioning");
+    await idle(page);
+    await offscreen();
+  }
+});
+
+test("the page offers no context menu or text selection", async ({ page }) => {
+  await ready(page);
+  const blocked = await page.evaluate(() => !document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  expect(blocked).toBe(true);
+  await expect(page.locator("body")).toHaveCSS("user-select", "none");
+});
+
+test("contact links are safe and include Instagram", async ({ page }) => {
   await ready(page, "#contact");
-  for (const name of ["LinkedIn", "GitHub"]) {
+  for (const name of ["LinkedIn", "GitHub", "Instagram"]) {
     await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("rel", "noopener noreferrer");
   }
-  await page.getByRole("button", { name: "Copy address" }).click();
-  await expect(page.getByRole("status")).toHaveText("Address copied.");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("krishnak.pilato@gmail.com");
-});
-
-test("clipboard denial leaves a usable email link", async ({ page }) => {
-  await page.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("Denied")) } }); });
-  await ready(page, "#contact");
-  await page.getByRole("button", { name: "Copy address" }).click();
-  await expect(page.getByRole("status")).toContainText("Copy is unavailable");
+  await expect(page.getByRole("link", { name: "Instagram", exact: true })).toHaveAttribute("href", "https://www.instagram.com/khovakrishnapilato/");
   await expect(page.locator('a[href^="mailto:"]')).toHaveAttribute("href", "mailto:krishnak.pilato@gmail.com");
+  await expect(page.getByRole("button", { name: "Copy address" })).toHaveCount(0);
 });
 
-test("chapter transitions remain animated with reduced motion requested", async ({ page }) => {
+test("chapter transitions cross-fade without movement when reduced motion is requested", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await ready(page);
   await page.keyboard.press("End");
   await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "transitioning");
   await chapter(page, "contact");
   await expect(page.locator("#contact h2")).toHaveCSS("filter", "none");
+  await expect(page.locator("#contact h2")).toHaveCSS("transform", "none");
 });
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 640 }, { width: 667, height: 375 }, { width: 800, height: 420 }]) {
-  test(`every chapter and work panel fits ${viewport.width}×${viewport.height}`, async ({ page }) => {
+  test(`every scene can be read in full at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    test.setTimeout(120_000);
     await page.setViewportSize(viewport);
     await ready(page);
-    const fits = async (): Promise<void> => {
-      const bounds = await page.locator('[data-scene][aria-hidden="false"] .statement, [data-scene][aria-hidden="false"] .reading').evaluateAll(elements => elements.map(element => {
-        const { top, left, right, bottom } = element.getBoundingClientRect();
-        return { top, left, right, bottom };
-      }));
-      for (const box of bounds) {
+    // Content never leaves the screen sideways. A scene taller than the screen scrolls, and its end clears the Next link.
+    const reachable = async (): Promise<void> => {
+      const measure = (end: boolean) => page.evaluate(scrollToEnd => {
+        const scene = document.querySelector<HTMLElement>('[data-scene][aria-hidden="false"]');
+        if (!scene) throw new Error("No active scene.");
+        scene.scrollTop = scrollToEnd ? scene.scrollHeight : 0;
+        const boxes = [...scene.querySelectorAll(".statement, .reading")].map(element => element.getBoundingClientRect());
+        const next = document.querySelector("[data-next]")?.getBoundingClientRect().top ?? innerHeight;
+        return { boxes: boxes.map(({ top, left, right, bottom }) => ({ top, left, right, bottom })), next };
+      }, end);
+      for (const box of (await measure(false)).boxes) {
         expect(box.top).toBeGreaterThanOrEqual(0);
         expect(box.left).toBeGreaterThanOrEqual(0);
         expect(box.right).toBeLessThanOrEqual(viewport.width);
-        expect(box.bottom).toBeLessThanOrEqual(viewport.height);
       }
+      const end = await measure(true);
+      for (const box of end.boxes) expect(box.bottom).toBeLessThanOrEqual(end.next);
       expect(await page.evaluate(() => ({ x: scrollX, y: scrollY }))).toEqual({ x: 0, y: 0 });
     };
-    for (let index = 0; index < CHAPTERS.length; index++) { await visit(page, index); await fits(); }
-    await visit(page, 4);
-    for (const tab of await page.getByRole("tab").all()) { await tab.click(); await fits(); }
+    for (let index = 0; index < CHAPTERS.length; index++) { await visit(page, index); await reachable(); }
+    for (const id of PROJECTS) { await ready(page, `#${id}`); await chapter(page, id); await reachable(); }
   });
 }
+
+test("a long scene scrolls to its end before the next chapter", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await ready(page, "#latitudes");
+  const scene = page.locator("#latitudes");
+  expect(await scene.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => scene.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect(scene).toHaveAttribute("aria-hidden", "false");
+  await page.keyboard.press("End");
+  await chapter(page, "contact");
+  await page.keyboard.press("ArrowUp");
+  await chapter(page, "portfolio");
+});
+
+test("input during a transition is remembered rather than lost", async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "transitioning");
+  await page.keyboard.press("ArrowDown");
+  await chapter(page, "restraint");
+});
+
+test("the Next link follows the chapter", async ({ page }) => {
+  await ready(page);
+  const next = page.getByRole("navigation", { name: "Continue" }).getByRole("link");
+  await expect(next).toHaveText(/Next\s+Two latitudes/);
+  await next.click();
+  await chapter(page, "latitudes");
+  await expect(next).toHaveAttribute("href", "#restraint");
+  await page.keyboard.press("End");
+  await chapter(page, "contact");
+  await expect(next).toHaveText(/Back to the start/);
+  await next.click();
+  await chapter(page, "start");
+});
+
+test("the light follows the story from day into night and back", async ({ page }) => {
+  await ready(page);
+  const stage = page.locator("[data-story]");
+  for (const [index, tone] of [[1, "dusk"], [3, "deep"], [4, "dawn"], [5, "day"]] as const) {
+    await visit(page, index);
+    await expect(stage).toHaveAttribute("data-tone", tone);
+  }
+  await visit(page, 2);
+  await expect(stage).toHaveCSS("background-color", "rgb(27, 26, 24)");
+});
 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
@@ -216,7 +291,8 @@ test.describe("without JavaScript", () => {
       await expect(scene.getByRole("heading").first()).toBeVisible();
       await expect(scene).not.toHaveAttribute("inert", "");
     }
-    await expect(page.locator(".project:visible")).toHaveCount(5);
+    await expect(page.locator("[data-scene]")).toHaveCount(SCENES.length);
+    await expect(page.getByRole("heading", { level: 3 })).toHaveCount(PROJECTS.length);
     await expect(page.locator('a[href^="mailto:"]')).toBeVisible();
   });
 });

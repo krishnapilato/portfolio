@@ -1,4 +1,4 @@
-/* One local face. Neutral charcoal on a near-white ground, independent of the system theme. */
+/* One local face. The palette is a day: paper and ink by daylight, warm dusk, night, and the dawn before the last act. */
 @font-face {
   font-family: "Inter Tight";
   src: url("@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2") format("woff2");
@@ -9,9 +9,14 @@
   color-scheme: light;
   --bg-surface: #faf9f6;
   --text-primary: #292929;
-  --text-secondary: #5b5b58;
-  --border-hairline: #d5d3cd;
-  --accent: #814831;
   --font: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
   --gutter: clamp(1.5rem, 6vw, 7rem);
+  --slow: cubic-bezier(.45, 0, .2, 1);
 }
+/* A tone sets every colour inside it, so a scene reads correctly whether or not the story is running.
+   --sun places the light against the horizon: 0 is the top of the sky, 100 the horizon, beyond it the sun has set. */
+.stage, [data-tone="day"] { --bg: #faf9f6; --fg: #292929; --muted: #5b5b58; --line: #d5d3cd; --accent: #814831; --sun: 22; --glow: .5; }
+[data-tone="dusk"] { --bg: #ece3d6; --fg: #2b2521; --muted: #574d45; --line: #c9baa8; --accent: #763a24; --sun: 90; --glow: 1; }
+[data-tone="night"] { --bg: #1b1a18; --fg: #ece8e1; --muted: #a8a299; --line: #3d3a36; --accent: #db9a76; --sun: 150; --glow: .6; }
+[data-tone="deep"] { --bg: #11100f; --fg: #f2efe9; --muted: #a7a197; --line: #2e2b28; --accent: #e0a383; --sun: 190; --glow: 0; }
+[data-tone="dawn"] { --bg: #f2ece3; --fg: #292929; --muted: #55504a; --line: #d3c9bb; --accent: #7e432d; --sun: 98; --glow: .8; }
