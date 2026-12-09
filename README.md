@@ -10,7 +10,7 @@ A personal portfolio told as six acts across one day. Each act opens with a ques
 2. **Two latitudes** — born in Bengaluru, raised in Italy.
 3. **The architecture of restraint** — understand complexity before adding to it.
 4. **Human in the loop** — automation, preparation and responsibility.
-5. **Systems in service** — an index, then one scene per project: Plico, the Cherubini digital edition, ATM Milano, SEA Vision, Intesa Sanpaolo, Capgemini, BiMap and PixelPaper, and this portfolio.
+5. **Systems in service** — an index, then one scene per project: Plico, the Cherubini digital edition, ATM Milano, SEA Vision, Intesa Sanpaolo, Capgemini, BiMap, and this portfolio.
 6. **Final approach** — working principles and direct contact.
 
 Wheel, vertical swipe, arrow keys, Page Up/Down and Space move one scene at a time; Shift+Space goes back, Home and End reach the first and last scenes. A scene taller than the screen scrolls within itself before the story moves on. The act index, the project index and a Next link jump directly. Input during a passage is remembered and the passage hurries; wheel inertia never skips a scene.

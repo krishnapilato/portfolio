@@ -145,6 +145,13 @@ test("only the active chapter is interactive and focus follows departing content
 
 test("each project has its own scene, reached from the work index or in sequence", async ({ page }) => {
   await ready(page, "#work");
+  await expect(page.locator(".work-index")).toContainText("Plico");
+  await expect(page.locator(".work-index")).not.toContainText("PixelPaper");
+  await expect(page.locator("body")).not.toContainText("PixelPaper");
+  await expect(page.locator("body")).not.toContainText("Flutter");
+  await expect(page.locator("#plico .stack")).toHaveText("Kotlin, Jetpack Compose, Android 16+");
+  await expect(page.locator('#plico a[href="https://github.com/krishnapilato/plico"]')).toHaveCount(1);
+  await expect(page.locator('#plico a[href="https://krishnapilato.github.io/plico/"]')).toHaveCount(1);
   await page.getByRole("link", { name: /^Intesa Sanpaolo/ }).click();
   await chapter(page, "intesa");
   await expect(page).toHaveURL(/#intesa$/);
@@ -155,6 +162,8 @@ test("each project has its own scene, reached from the work index or in sequence
   await page.keyboard.press("ArrowDown");
   await chapter(page, "independent");
   await expect(page.getByRole("link", { name: "BiMap", exact: true })).toHaveAttribute("href", "https://github.com/krishnapilato/bimap");
+  await expect(page.locator("#independent")).toContainText("BiMap gives Italian cadastral and heritage assets a place on a map.");
+  await expect(page.locator("#independent .stack")).toHaveText("Angular, Spring Boot");
   await expect(page.getByRole("navigation", { name: "Continue" }).getByRole("link")).toHaveText(/This portfolio/);
   await page.keyboard.press("ArrowDown");
   await chapter(page, "portfolio");
@@ -192,6 +201,8 @@ test("contact links are safe and include Instagram", async ({ page }) => {
   }
   await expect(page.getByRole("link", { name: "Instagram", exact: true })).toHaveAttribute("href", "https://www.instagram.com/khovakrishnapilato/");
   await expect(page.locator('a[href^="mailto:"]')).toHaveAttribute("href", "mailto:krishnak.pilato@gmail.com");
+  await expect(page.locator("#contact")).toContainText("I’m happily working at ATM, Azienda Trasporti Milanesi, and not looking for a new job.");
+  await expect(page.locator("#contact")).toContainText("Collaborations and side projects are welcome: if you have one, get in touch.");
   await expect(page.getByRole("button", { name: "Copy address" })).toHaveCount(0);
 });
 

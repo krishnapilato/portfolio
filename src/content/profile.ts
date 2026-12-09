@@ -65,7 +65,7 @@ export const { person: profile, scenes, projects } = content.parse({
     {
       id: "contact", label: "Final approach", tone: "day", title: "Something worth working on?",
       question: "What will the next person find when they open what you built?",
-      text: ["I care about the details that remain after delivery: a clear name, a useful test, a decision the next developer can understand.", "I’m open to full stack and Java backend opportunities in Italy and internationally. If that sounds like your kind of work, let’s talk."],
+      text: ["I care about the details that remain after delivery: a clear name, a useful test, a decision the next developer can understand.", "I’m happily working at ATM, Azienda Trasporti Milanesi, and not looking for a new job. Collaborations and side projects are welcome: if you have one, get in touch."],
       note: "A conversation is a good place to start.",
     },
   ],
@@ -103,10 +103,10 @@ export const { person: profile, scenes, projects } = content.parse({
       outcome: "Industrial telemetry made readable; billing behaviour maintained.", stack: "Java, Spring Boot, Angular, Oracle, GWT",
     },
     {
-      id: "independent", label: "Independent", title: "An idea, all the way through.", context: "BiMap and PixelPaper, personal projects",
-      text: "BiMap gives Italian cadastral and heritage assets a place on a map. PixelPaper is an offline-first Android scanner with edge detection and OCR. Both let me follow a problem from architecture to delivery.",
-      outcome: "Location gives records context. Local processing keeps documents on the device.", stack: "Angular, Spring Boot, Flutter, Google ML Kit",
-      links: [{ label: "BiMap", href: "https://github.com/krishnapilato/bimap" }, { label: "PixelPaper", href: "https://github.com/krishnapilato/pixelpaper" }],
+      id: "independent", label: "Independent", title: "An idea, all the way through.", context: "BiMap, personal project",
+      text: "BiMap gives Italian cadastral and heritage assets a place on a map. It let me follow a problem from architecture to delivery.",
+      outcome: "Location gives records context.", stack: "Angular, Spring Boot",
+      links: [{ label: "BiMap", href: "https://github.com/krishnapilato/bimap" }],
     },
     {
       id: "portfolio", label: "This portfolio", title: "The page you are reading.", context: "Personal project, 2024 to 2026",
