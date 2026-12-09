@@ -71,3 +71,7 @@ Production builds carry a restrictive CSP with Astro-generated script/style hash
 ## Rights
 
 All rights reserved © Khova Krishna Pilato unless otherwise stated.
+
+## License
+
+All rights reserved — see LICENSE
