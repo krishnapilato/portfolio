@@ -1,0 +1,122 @@
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+jobs:
+  dependabot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: ${{ github.actor == 'dependabot[bot]' }}
+    # actions: write lets this job dispatch Deploy after a squash merge.
+    # A merge made with GITHUB_TOKEN does not trigger the push-to-main Deploy workflow.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge patch and minor updates after checks pass
+        if: ${{ steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor' }}
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          THIS_WORKFLOW: ${{ github.workflow }}
+        run: |
+          set -euo pipefail
+
+          ensure_current_head() {
+            local current
+            current="$(gh pr view "$PR_URL" --json headRefOid --jq .headRefOid)"
+            if [[ "$current" != "$HEAD_SHA" ]]; then
+              echo "Pull request head is ${current}, not ${HEAD_SHA}. This run is outdated, so the pull request is left open."
+              exit 0
+            fi
+          }
+
+          # Exit with a message shortly before the job's 60-minute limit.
+          deadline=$((SECONDS + 58 * 60))
+          while true; do
+            if (( SECONDS >= deadline )); then
+              echo "Timed out waiting for checks other than '${THIS_WORKFLOW}' (60-minute limit). Leaving the pull request open."
+              exit 1
+            fi
+
+            ensure_current_head
+
+            set +e
+            output="$(gh pr checks "$PR_URL" --json name,state,bucket,workflow 2>checks.err)"
+            status=$?
+            set -e
+
+            if [[ "$status" -ne 0 ]]; then
+              if grep -q 'no checks reported' checks.err || grep -q 'no checks reported' <<<"$output"; then
+                echo "No checks reported yet for ${PR_URL}. Waiting."
+                sleep 15
+                continue
+              fi
+              echo "Could not read checks for ${PR_URL}. Leaving the pull request open."
+              cat checks.err >&2 || true
+              printf '%s\n' "$output" >&2 || true
+              exit 1
+            fi
+
+            if ! jq -e 'type == "array"' >/dev/null <<<"$output"; then
+              echo "Checks response for ${PR_URL} was not a list. Leaving the pull request open."
+              printf '%s\n' "$output"
+              exit 1
+            fi
+
+            others="$(jq -c --arg wf "$THIS_WORKFLOW" '[.[] | select(.workflow != $wf)]' <<<"$output")"
+            count="$(jq 'length' <<<"$others")"
+            if (( count == 0 )); then
+              echo "No checks from workflows other than '${THIS_WORKFLOW}' yet. Waiting."
+              sleep 15
+              continue
+            fi
+
+            failed="$(jq -c '[.[] | select(.bucket != "pass" and .bucket != "skipping" and .bucket != "pending")]' <<<"$others")"
+            failed_count="$(jq 'length' <<<"$failed")"
+            if (( failed_count > 0 )); then
+              echo "Checks other than '${THIS_WORKFLOW}' did not succeed. Leaving the pull request open."
+              jq -r '.[] | "  - \(.workflow) / \(.name): \(.state) (\(.bucket))"' <<<"$failed"
+              exit 1
+            fi
+
+            pending="$(jq '[.[] | select(.bucket == "pending")] | length' <<<"$others")"
+            if (( pending > 0 )); then
+              echo "Waiting on ${pending} check(s) outside '${THIS_WORKFLOW}'."
+              jq -r '.[] | select(.bucket == "pending") | "  - \(.workflow) / \(.name): \(.state)"' <<<"$others"
+              sleep 15
+              continue
+            fi
+
+            echo "All checks outside '${THIS_WORKFLOW}' succeeded."
+            break
+          done
+
+          ensure_current_head
+          gh pr merge --squash "$PR_URL"
+          echo "Squash-merged ${PR_URL}."
+
+          if ! gh workflow run deploy.yml --ref "$BASE_REF"; then
+            echo "Squash-merged ${PR_URL}, but dispatching Deploy failed."
+            echo "Merges made with GITHUB_TOKEN do not trigger the push-to-main Deploy workflow, so the site was not deployed."
+            exit 1
+          fi
+          echo "Dispatched Deploy on ${BASE_REF}."
+
+      - name: Leave major updates for review
+        if: ${{ steps.metadata.outputs.update-type == 'version-update:semver-major' }}
+        run: echo "Major update. Leaving the pull request open for review."
