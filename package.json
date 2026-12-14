@@ -27,7 +27,7 @@
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.65.2",
     "@size-limit/file": "^14.3.0",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "eslint": "^10.16.0",
     "eslint-plugin-astro": "^3.2.3",
     "eslint-plugin-sonarjs": "^4.2.3",
