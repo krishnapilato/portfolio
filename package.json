@@ -35,6 +35,6 @@
     "knip": "^6.56.0",
     "size-limit": "^14.3.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.76.0"
   }
 }
