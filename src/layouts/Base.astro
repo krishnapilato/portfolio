@@ -1,6 +1,6 @@
 ---
 import { createHash } from "node:crypto";
-import { profile } from "../content/profile";
+import { profile, projects, scenes } from "../content/profile";
 import "../styles/tokens.css";
 import "../styles/base.css";
 
@@ -20,15 +20,18 @@ const person = JSON.stringify({
     sameAs: [profile.linkedin, profile.github, profile.instagram],
   },
 }).replaceAll("<", "\\u003c");
-// Before anything is drawn, the page takes the colour of the act its address names; the fade then starts from there. The policy
-// lets exactly this line run, by its hash. The address is only compared with the ids of the page.
-const ground = `document.documentElement.dataset.tone=document.getElementById(location.hash.slice(1))?.dataset.tone??"deep"`;
+// Before anything else is read, the page takes the colour of the act its address names; the fade then starts from there. The
+// policy lets exactly this line run, by its hash. The address is only looked up in this list.
+const tones = JSON.stringify([...scenes.map(scene => [scene.id, scene.tone]), ...projects.map(project => [project.id, "morning"])]);
+const ground = `document.documentElement.dataset.tone=new Map(${tones}).get(location.hash.slice(1))??"deep"`;
 if (!missing) Astro.csp?.insertScriptHash(`sha384-${createHash("sha384").update(ground).digest("base64")}`);
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    {/* eslint-disable-next-line astro/no-set-html-directive, astro/no-unsafe-inline-scripts */}
+    {!missing && <script is:inline set:html={ground} />}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content={description} />
     <meta name="referrer" content="no-referrer" />
@@ -47,7 +50,6 @@ if (!missing) Astro.csp?.insertScriptHash(`sha384-${createHash("sha384").update(
     <link rel="canonical" href={canonical.href} />
     </Fragment>}
     <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
-    {!missing && <link rel="expect" href="#ground" blocking="render" />}
     <title>{title}</title>
     {/* Data, not code: nothing here is executed. */}
     {/* eslint-disable-next-line astro/no-set-html-directive */}
@@ -55,7 +57,5 @@ if (!missing) Astro.csp?.insertScriptHash(`sha384-${createHash("sha384").update(
   </head>
   <body>
     <slot />
-    {/* eslint-disable-next-line astro/no-set-html-directive, astro/no-unsafe-inline-scripts */}
-    {!missing && <script is:inline id="ground" set:html={ground} />}
   </body>
 </html>

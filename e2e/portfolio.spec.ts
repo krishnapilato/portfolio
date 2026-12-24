@@ -85,6 +85,8 @@ test("every act arrives with a fade, out of its own colour, also after a reload"
     };
     requestAnimationFrame(look);
   });
+  // On a slow line the styles come late, which is when a wrong colour would have time to show.
+  await page.route("**/*.css", async route => { await new Promise(resolve => { setTimeout(resolve, 250); }); await route.continue(); });
   for (const [id, ground] of [["start", "rgb(18, 20, 42)"], ["equilibrium", "rgb(228, 208, 202)"], ["bookshelf", "rgb(211, 218, 229)"], ["contact", "rgb(239, 241, 245)"]] as const) {
     await ready(page, `#${id}`);
     await page.reload();
