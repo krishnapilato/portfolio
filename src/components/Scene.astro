@@ -2,11 +2,10 @@
 import { projects, profile, type Scene } from "../content/profile";
 import Title from "./Title.astro";
 interface Props { scene: Scene; index: number; position: number; firstProject: number }
+const card = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}khova-krishna-pilato.vcf`;
 const { scene, index, position, firstProject } = Astro.props;
-const numeral = ["I", "II", "III", "IV", "V", "VI"][index];
 ---
 <section class:list={["scene", { opening: index === 0, work: scene.id === "work" }]} id={scene.id} data-scene={scene.id} data-tone={scene.tone} data-act={String(index)} data-label={scene.label} data-position={String(position)} aria-labelledby={`${scene.id}-title`}>
-  <span class="numeral" aria-hidden="true">{numeral}</span>
   <div class="statement">
     <p class="question reveal">{scene.question}</p>
     <Title tag={index === 0 ? "h1" : "h2"} id={`${scene.id}-title`} text={scene.title} />
@@ -14,13 +13,14 @@ const numeral = ["I", "II", "III", "IV", "V", "VI"][index];
   </div>
   <div class="reading">
     {scene.text.map(text => <p class="prose reveal">{text}</p>)}
-    {index === 0 && <p class="invitation reveal">Six acts. Scroll, swipe, or use the arrow keys.</p>}
+    {index === 0 && <p class="invitation reveal">Six laws of motion, one thread. Scroll, swipe or use the arrow keys, down or sideways. Touch the thread and it answers; with the sound on, it sings.</p>}
     {scene.id === "work" && <ol class="work-index reveal" aria-label="Selected work">
       {projects.map((project, i) => <li><a href={`#${project.id}`} data-go={String(firstProject + i)}><span>{project.label}</span> <span class="work-context">{project.context}</span></a></li>)}
     </ol>}
     {scene.id === "contact" && <div class="contact-links reveal">
+      <button class="play" type="button" data-play>Play the string</button>
       <a class="email" href={`mailto:${profile.email}`}>{profile.email}</a>
-      <div class="links"><a href={profile.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a><a href={profile.github} target="_blank" rel="noopener noreferrer">GitHub</a><a href={profile.instagram} target="_blank" rel="noopener noreferrer">Instagram</a></div>
+      <div class="links"><a href={profile.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a><a href={profile.github} target="_blank" rel="noopener noreferrer">GitHub</a><a href={profile.instagram} target="_blank" rel="noopener noreferrer">Instagram</a><a href={card} download>Contact card</a></div>
     </div>}
   </div>
 </section>

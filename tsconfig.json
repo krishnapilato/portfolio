@@ -5,6 +5,7 @@
   "compilerOptions": {
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
+    "noPropertyAccessFromIndexSignature": true,
     "noUncheckedSideEffectImports": true
   }
 }

@@ -1,0 +1,32 @@
+[package]
+name = "physics"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.101.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# Every rule of the compiler and of Clippy's strict set stops the build. Only the conversions between whole and decimal
+# numbers are allowed: the counts here stay far below what a 32-bit number holds exactly.
+[lints.rust]
+warnings = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

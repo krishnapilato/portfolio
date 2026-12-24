@@ -1,13 +1,16 @@
+import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-const CHAPTERS = ["start", "latitudes", "restraint", "judgment", "work", "contact"];
-const PROJECTS = ["plico", "cherubini", "atm", "sea", "intesa", "capgemini", "independent", "portfolio"];
+const CHAPTERS = ["start", "inertia", "refraction", "equilibrium", "work", "contact"];
+const PROJECTS = ["atm", "plico", "bookshelf", "bimap", "cherubini", "earlier", "portfolio"];
 const SCENES = [...CHAPTERS.slice(0, 5), ...PROJECTS, "contact"];
 const idle = async (page: Page): Promise<void> => {
   await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "idle");
 };
 const ready = async (page: Page, path = ""): Promise<void> => {
+  // Two addresses that differ only in the fragment are one document; and the opening belongs to a new one.
+  await page.goto("about:blank");
   await page.goto(path);
   await expect(page.locator("[data-story][data-ready]")).toBeAttached();
   await idle(page);
@@ -43,9 +46,12 @@ test("has accurate metadata and a single document title", async ({ page }) => {
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://krishnapilato.github.io/portfolio/");
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Pilato/);
   await expect(page.locator('meta[http-equiv="content-security-policy"]')).toHaveAttribute("content", /default-src 'none'/);
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://krishnapilato.github.io/portfolio/og.jpg");
+  expect((await page.request.get("og.jpg")).ok()).toBe(true);
+  expect(JSON.parse(await page.locator('script[type="application/ld+json"]').textContent() ?? "")).toMatchObject({ mainEntity: { name: "Khova Krishna Pilato" } });
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.locator("h2")).toHaveCount(5);
-  await expect(page.locator("header, footer, canvas, svg")).toHaveCount(0);
+  await expect(page.locator("header, footer, canvas:not([aria-hidden=true]), svg:not([aria-hidden=true])")).toHaveCount(0);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -53,7 +59,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme });
     await ready(page);
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(250, 249, 246)");
+    // The ground is the one of the act, whatever the system prefers.
+    await expect(page.locator("html")).toHaveCSS("background-color", "rgb(18, 20, 42)");
     for (let index = 0; index < CHAPTERS.length; index++) {
       await visit(page, index);
       expect((await axe(page).analyze()).violations, CHAPTERS[index]).toEqual([]);
@@ -67,19 +74,45 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+test("every act arrives with a fade, out of its own colour, also after a reload", async ({ page }) => {
+  // The first frames of the page, before and after the script takes over.
+  await page.addInitScript(() => {
+    const frames: { opacity: number; ground: string }[] = [];
+    Object.assign(window, { frames });
+    const look = (): void => {
+      if (document.querySelector("body")) frames.push({ opacity: Number(getComputedStyle(document.body).opacity), ground: getComputedStyle(document.documentElement).backgroundColor });
+      if (frames.length < 90) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  for (const [id, ground] of [["start", "rgb(18, 20, 42)"], ["equilibrium", "rgb(228, 208, 202)"], ["bookshelf", "rgb(211, 218, 229)"], ["contact", "rgb(239, 241, 245)"]] as const) {
+    await ready(page, `#${id}`);
+    await page.reload();
+    await chapter(page, id);
+    const frames = await page.evaluate(() => (window as unknown as { frames: { opacity: number; ground: string }[] }).frames);
+    expect(frames[0]?.opacity).toBeLessThan(.2);
+    expect(new Set(frames.map(frame => frame.ground))).toEqual(new Set([ground]));
+    // It only ever grows, in small steps: nothing appears at once.
+    const steps = frames.slice(1).map((frame, k) => frame.opacity - (frames[k]?.opacity ?? 0));
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...steps)).toBeLessThan(.35);
+    await expect(page.locator("body")).toHaveCSS("opacity", "1");
+  }
+});
+
 test("keyboard navigation and the chapter index agree", async ({ page }) => {
   await ready(page);
-  for (const [key, id] of [["ArrowDown", "latitudes"], ["PageDown", "restraint"], [" ", "judgment"]] as const) {
+  for (const [key, id] of [["ArrowDown", "inertia"], ["PageDown", "refraction"], [" ", "equilibrium"]] as const) {
     await page.keyboard.press(key);
     await chapter(page, id);
   }
-  await chapter(page, "judgment");
-  await expect(page.locator("[data-announce]")).toHaveText(`4 of ${SCENES.length}: The judgment is still yours.`);
-  await expect(page.locator('.chapters [aria-current="step"]')).toHaveAttribute("href", "#judgment");
+  await chapter(page, "equilibrium");
+  await expect(page.locator("[data-announce]")).toHaveText(`4 of ${SCENES.length}: Balance is never still.`);
+  await expect(page.locator('.chapters [aria-current="step"]')).toHaveAttribute("href", "#equilibrium");
   await page.keyboard.press("Shift+Space");
-  await chapter(page, "restraint");
+  await chapter(page, "refraction");
   await page.keyboard.press("ArrowUp");
-  await chapter(page, "latitudes");
+  await chapter(page, "inertia");
   await page.keyboard.press("Home");
   await chapter(page, "start");
   await page.keyboard.press("ArrowUp");
@@ -89,7 +122,7 @@ test("keyboard navigation and the chapter index agree", async ({ page }) => {
   await page.keyboard.press("PageDown");
   await chapter(page, "contact");
   await visit(page, 2);
-  await expect(page).toHaveURL(/#restraint$/);
+  await expect(page).toHaveURL(/#refraction$/);
 });
 
 test("wheel inertia cannot skip chapters during a transition", async ({ page }, { project }) => {
@@ -99,8 +132,13 @@ test("wheel inertia cannot skip chapters during a transition", async ({ page }, 
   await page.mouse.wheel(0, 120);
   await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "transitioning");
   for (let index = 0; index < 8; index++) await page.mouse.wheel(0, 120);
-  await chapter(page, "latitudes");
+  await chapter(page, "inertia");
   await page.mouse.wheel(0, -120);
+  await chapter(page, "start");
+  // Sideways works too: right is forward.
+  await page.mouse.wheel(120, 0);
+  await chapter(page, "inertia");
+  await page.mouse.wheel(-120, 0);
   await chapter(page, "start");
 });
 
@@ -110,19 +148,34 @@ test("touch swipe advances one chapter and can go back", async ({ page, context 
   const session = await context.newCDPSession(page);
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("Mobile tests require a viewport.");
-  const swipe = async (from: number, to: number): Promise<void> => {
-    const x = viewport.width / 2;
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: viewport.height * from }] });
+  const drag = async (from: [number, number], to: [number, number]): Promise<void> => {
+    const at = (share: number) => [{ x: viewport.width * (from[0] + (to[0] - from[0]) * share), y: viewport.height * (from[1] + (to[1] - from[1]) * share) }];
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
     for (let step = 1; step <= 8; step++) {
-      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: viewport.height * (from + (to - from) * step / 8) }] });
+      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(step / 8) });
     }
     await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
+  const swipe = (from: number, to: number): Promise<void> => drag([.5, from], [.5, to]);
   await swipe(.8, .2);
-  await chapter(page, "latitudes");
-  await expect(page).toHaveURL(/#latitudes$/);
+  await chapter(page, "inertia");
+  await expect(page).toHaveURL(/#inertia$/);
   await swipe(.2, .8);
   await chapter(page, "start");
+  // Sideways too, on the words, away from the ring.
+  await drag([.8, .62], [.2, .62]);
+  await chapter(page, "inertia");
+  // A finger that starts on the thread plays it, and the page stays where it is.
+  await drag([.2, .3], [.8, .3]);
+  await chapter(page, "start");
+  await visit(page, 3);
+  await expect.poll(async () => {
+    await drag([.8, .87], [.8, .87]);
+    return page.locator("[data-near]").count();
+  }).toBe(1);
+  await drag([.8, .87], [.2, .87]);
+  await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "idle");
+  await expect(page).toHaveURL(/#equilibrium$/);
   await session.detach();
 });
 
@@ -132,6 +185,136 @@ test("deep links work and unknown fragments fall back safely", async ({ page }) 
   await expect(page.locator('.chapters [aria-current="step"]')).toHaveAttribute("href", "#contact");
   await ready(page, "#unknown");
   await chapter(page, "start");
+});
+
+test("the keyboard's focus is visible without a frame", async ({ page }) => {
+  await ready(page);
+  const next = page.locator("[data-next]"), sound = page.locator("[data-sound]");
+  // From a link rather than from the title, which takes the focus as each act arrives and is not a control.
+  await page.locator(".chapters a").first().focus();
+  await page.keyboard.press("Tab");
+  for (let i = 0; i < 20 && !await sound.evaluate(control => control === document.activeElement); i++) {
+    const { frame, lines } = await page.evaluate(() => {
+      const control = document.activeElement ?? document.body;
+      return { frame: getComputedStyle(control).outlineColor, lines: [control, ...control.querySelectorAll("*")].map(part => { const style = getComputedStyle(part); return `${style.textDecorationLine} ${style.strokeWidth}`; }) };
+    });
+    expect(frame).toBe("rgba(0, 0, 0, 0)");
+    // An underline, or the string of a link in the text, twice as thick as at rest.
+    expect(lines.some(line => line.startsWith("underline") || line.endsWith(" 2px"))).toBe(true);
+    await page.keyboard.press("Tab");
+  }
+  await expect(sound).toBeFocused();
+  await expect(sound).toHaveCSS("text-decoration-line", "underline");
+  await expect(next.locator("[data-next-label]")).toHaveCSS("text-decoration-line", "none");
+});
+
+test("the pointer is a loop of thread that closes on what can be touched, and never gets in the way", async ({ page, isMobile }) => {
+  await page.goto("");
+  await expect(page.locator("[data-story][data-ready]")).toBeAttached();
+  const loop = page.locator(".loop"), stage = page.locator("[data-story]");
+  await expect(loop).toBeHidden();
+  if (isMobile) {
+    // A finger has no pointer.
+    await page.locator("[data-next]").tap();
+    await idle(page);
+    await expect(loop).toBeHidden();
+    return;
+  }
+  await page.mouse.move(200, 200);
+  await expect(loop).toBeVisible();
+  await expect(loop.locator("circle")).toHaveCSS("stroke-dasharray", "80px, 20px");
+  // The point itself is an image: if its address were wrong, the arrow of the system would come back.
+  const images = [...(await stage.evaluate(element => getComputedStyle(element).cursor)).matchAll(/url\("([^"]+)"\)/g)].map(([, address = ""]) => address);
+  expect(images).toHaveLength(2);
+  for (const image of images) expect((await page.request.get(image)).headers()["content-type"]).toMatch(/^image\/(svg\+xml|png)$/);
+  await idle(page);
+  await page.locator("[data-next]").hover();
+  await expect(loop.locator("circle")).toHaveCSS("stroke-dasharray", "100px, 0px");
+  // It comes to rest around the point.
+  const middle = async () => { const box = await loop.boundingBox(); return Math.hypot((box?.x ?? 0) + (box?.width ?? 0) / 2 - 300, (box?.y ?? 0) + (box?.height ?? 0) / 2 - 300); };
+  await page.mouse.move(300, 300);
+  await expect.poll(middle).toBeLessThan(1);
+  // With motion off the reader has the pointer of their own system back.
+  await page.locator("[data-motion]").click();
+  await expect(loop).toBeHidden();
+  await expect(stage).toHaveCSS("cursor", "auto");
+  await expect(page.locator("[data-next]")).toHaveCSS("cursor", "pointer");
+});
+
+test("the thread passes under a hand that is still, and can be caught once it has arrived", async ({ page, isMobile }) => {
+  test.skip(isMobile, "A finger is lifted, so it cannot be in the way.");
+  await ready(page, "#inertia");
+  await expect(page.locator("canvas.thread")).toBeAttached();
+  const stage = page.locator("[data-story]");
+  await stage.evaluate(element => {
+    new MutationObserver(() => { if (element.hasAttribute("data-held")) element.dataset["caught"] = ""; }).observe(element, { attributeFilter: ["data-held"] });
+  });
+  // The ring of the first act closes right through this place.
+  await page.mouse.move(710, 346);
+  await page.keyboard.press("Home");
+  await chapter(page, "start");
+  await expect(stage).not.toHaveAttribute("data-caught");
+  // From here on it can be played: crossing it catches it.
+  await expect(async () => {
+    await page.mouse.move(600, 346);
+    await page.mouse.move(820, 346, { steps: 30 });
+    await expect(stage).toHaveAttribute("data-caught", { timeout: 100 });
+  }).toPass({ timeout: 8000 });
+});
+
+test("the reader finds the place they left, by going back or reloading", async ({ page }) => {
+  await ready(page, "#work");
+  await page.locator('.work-index a[href="#bookshelf"]').click();
+  await chapter(page, "bookshelf");
+  await page.goto("no/such/page");
+  await page.goBack();
+  await chapter(page, "bookshelf");
+  await page.reload();
+  await chapter(page, "bookshelf");
+  // Nothing is kept on the machine: the address is the only memory.
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length + document.cookie.length)).toBe(0);
+});
+
+test("nothing typed into the address reaches the page", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("dialog", dialog => { problems.push(dialog.message()); void dialog.dismiss(); });
+  page.on("pageerror", error => problems.push(error.message));
+  page.on("console", message => { if (message.type() === "error") problems.push(message.text()); });
+  const attack = '"><img src=x onerror=alert(1)><script>alert(2)</script>';
+  for (const address of [`?q=${encodeURIComponent(attack)}`, `#${attack}`, `#${encodeURIComponent(attack)}`, "?__proto__[tone]=day#__proto__", "#constructor", "#javascript:alert(3)", "?next=//example.com#//example.com"]) {
+    await ready(page, address);
+    await expect(page.locator("#start")).toHaveAttribute("aria-hidden", "false");
+    // The query is dropped, and the address is the page's own again.
+    expect(new URL(page.url()).search).toBe("");
+    expect(new URL(page.url()).hash).toBe("");
+    await expect(page.locator("img, iframe, object, embed, base, form")).toHaveCount(0);
+  }
+  // A second slash must not be read as the name of another host.
+  await page.evaluate(() => { history.replaceState(null, "", `${location.origin}//portfolio/`); });
+  await page.keyboard.press("ArrowRight");
+  await chapter(page, "inertia");
+  await page.keyboard.press("Home");
+  await chapter(page, "start");
+  expect(problems).toEqual([]);
+});
+
+test("an address that does not exist leads to a page of the same story", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", error => problems.push(error.message));
+  page.on("console", message => { if (message.type() === "error" && !message.text().includes("404")) problems.push(message.text()); });
+  const response = await page.goto("no/such/%3Cscript%3Ealert(1)%3C/script%3E?q=lost-marker");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Still one thread.");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+  await expect(page.locator('link[rel="canonical"], meta[property^="og:"], script[type="application/ld+json"]')).toHaveCount(0);
+  // It never repeats what was asked for.
+  expect(await page.content()).not.toMatch(/lost-marker|such\//);
+  await expect(page.locator("canvas.thread")).toBeAttached();
+  expect((await axe(page).analyze()).violations).toEqual([]);
+  await page.getByRole("link", { name: "See the work" }).click();
+  await expect(page).toHaveURL(/\/portfolio\/#work$/);
+  await chapter(page, "work");
+  expect(problems).toEqual([]);
 });
 
 test("only the active chapter is interactive and focus follows departing content", async ({ page }) => {
@@ -152,46 +335,66 @@ test("each project has its own scene, reached from the work index or in sequence
   await expect(page.locator("#plico .stack")).toHaveText("Kotlin, Jetpack Compose, Android 16+");
   await expect(page.locator('#plico a[href="https://github.com/krishnapilato/plico"]')).toHaveCount(1);
   await expect(page.locator('#plico a[href="https://krishnapilato.github.io/plico/"]')).toHaveCount(1);
-  await page.getByRole("link", { name: /^Intesa Sanpaolo/ }).click();
-  await chapter(page, "intesa");
-  await expect(page).toHaveURL(/#intesa$/);
-  await expect(page.locator("#intesa h3")).toHaveAccessibleName("Change a system people rely on.");
+  await page.getByRole("link", { name: /^BiMap/ }).click();
+  await chapter(page, "bimap");
+  await expect(page).toHaveURL(/#bimap$/);
+  await expect(page.locator("#bimap h3")).toHaveAccessibleName("A map that says what it does not know.");
   await expect(page.locator('.chapters [aria-current="step"]')).toHaveAttribute("href", "#work");
-  await page.keyboard.press("ArrowDown");
-  await chapter(page, "capgemini");
-  await page.keyboard.press("ArrowDown");
-  await chapter(page, "independent");
   await expect(page.getByRole("link", { name: "BiMap", exact: true })).toHaveAttribute("href", "https://github.com/krishnapilato/bimap");
-  await expect(page.locator("#independent")).toContainText("BiMap gives Italian cadastral and heritage assets a place on a map.");
-  await expect(page.locator("#independent .stack")).toHaveText("Angular, Spring Boot");
+  await expect(page.locator("#bimap .stack")).toHaveText("Java, Spring Boot, Angular, SQLite");
+  await page.keyboard.press("ArrowDown");
+  await chapter(page, "cherubini");
+  await page.keyboard.press("ArrowDown");
+  await chapter(page, "earlier");
+  await expect(page.locator("#earlier")).toContainText("Intesa Sanpaolo");
   await expect(page.getByRole("navigation", { name: "Continue" }).getByRole("link")).toHaveText(/This portfolio/);
   await page.keyboard.press("ArrowDown");
   await chapter(page, "portfolio");
-  await expect(page.getByRole("navigation", { name: "Continue" }).getByRole("link")).toHaveText(/Final approach/);
+  await expect(page.getByRole("navigation", { name: "Continue" }).getByRole("link")).toHaveText(/Resonance/);
   await page.keyboard.press("ArrowDown");
   await chapter(page, "contact");
 });
 
-test("the veil leaves the screen after every passage, in both directions", async ({ page }) => {
+test("every passage moves by the law of its act, in both directions, and leaves nothing behind", async ({ page }) => {
   await ready(page);
   const veil = page.locator("[data-veil]");
-  const offscreen = async (): Promise<void> => {
-    const box = await veil.evaluate(element => element.getBoundingClientRect().toJSON() as DOMRect);
-    expect(box.bottom <= 0 || box.top >= await page.evaluate(() => innerHeight)).toBe(true);
-  };
-  for (const key of ["ArrowDown", "ArrowDown", "ArrowUp"]) {
+  // From one project to the next the light does not change, so there is no veil.
+  for (const [key, id, way] of [
+    ["ArrowRight", "inertia", "across"], ["ArrowDown", "refraction", "bent"], ["ArrowDown", "equilibrium", "rise"], ["ArrowDown", "work", "depth"],
+    ["ArrowDown", "atm", undefined], ["End", "contact", "ring"], ["ArrowUp", "portfolio", "ring"], ["Home", "start", "across"],
+  ] as const) {
+    // On a small screen an act may be longer than the page, and is read to its end before the next one.
+    if (key === "ArrowDown") await page.locator('[data-scene][aria-hidden="false"]').evaluate(scene => { scene.scrollTop = scene.scrollHeight; });
     await page.keyboard.press(key);
     await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "transitioning");
-    await idle(page);
-    await offscreen();
+    if (way) await expect(veil).toHaveAttribute("data-way", way);
+    else await expect(veil).not.toHaveAttribute("data-way");
+    await chapter(page, id);
+    await expect(veil).not.toHaveAttribute("data-way");
+    const box = await veil.evaluate(element => element.getBoundingClientRect().toJSON() as DOMRect);
+    expect(box.top).toBeGreaterThanOrEqual(await page.evaluate(() => innerHeight));
   }
 });
 
-test("the page offers no context menu or text selection", async ({ page }) => {
-  await ready(page);
-  const blocked = await page.evaluate(() => !document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
-  expect(blocked).toBe(true);
-  await expect(page.locator("body")).toHaveCSS("user-select", "none");
+test("no page offers a context menu or text selection", async ({ page }) => {
+  for (const [address, begun] of [["", "[data-story][data-ready]"], ["no/such/page", "canvas.thread"]] as const) {
+    await page.goto(address);
+    await expect(page.locator(begun)).toBeAttached();
+    const blocked = await page.evaluate(() => !document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    expect(blocked).toBe(true);
+    const selected = () => page.evaluate(() => getSelection()?.toString().trim());
+    // With the whole page at once, by dragging across the words, and by clicking three times on them.
+    await page.keyboard.press("ControlOrMeta+a");
+    expect(await selected()).toBe("");
+    const words = page.locator(address ? "#lost-title" : "#start h1"), box = await words.boundingBox();
+    await page.mouse.move((box?.x ?? 0) + 4, (box?.y ?? 0) + 8);
+    await page.mouse.down();
+    await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) - 4, (box?.y ?? 0) + (box?.height ?? 0) - 8, { steps: 6 });
+    await page.mouse.up();
+    expect(await selected()).toBe("");
+    await words.click({ clickCount: 3 });
+    expect(await selected()).toBe("");
+  }
 });
 
 test("contact links are safe and include Instagram", async ({ page }) => {
@@ -247,8 +450,8 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 640 }
 
 test("a long scene scrolls to its end before the next chapter", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 480 });
-  await ready(page, "#latitudes");
-  const scene = page.locator("#latitudes");
+  await ready(page, "#inertia");
+  const scene = page.locator("#inertia");
   expect(await scene.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => scene.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
@@ -264,16 +467,16 @@ test("input during a transition is remembered rather than lost", async ({ page }
   await page.keyboard.press("ArrowDown");
   await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "transitioning");
   await page.keyboard.press("ArrowDown");
-  await chapter(page, "restraint");
+  await chapter(page, "refraction");
 });
 
 test("the Next link follows the chapter", async ({ page }) => {
   await ready(page);
   const next = page.getByRole("navigation", { name: "Continue" }).getByRole("link");
-  await expect(next).toHaveText(/Next\s+Two latitudes/);
+  await expect(next).toHaveText(/Next\s+Inertia/);
   await next.click();
-  await chapter(page, "latitudes");
-  await expect(next).toHaveAttribute("href", "#restraint");
+  await chapter(page, "inertia");
+  await expect(next).toHaveAttribute("href", "#refraction");
   await page.keyboard.press("End");
   await chapter(page, "contact");
   await expect(next).toHaveText(/Back to the start/);
@@ -281,15 +484,318 @@ test("the Next link follows the chapter", async ({ page }) => {
   await chapter(page, "start");
 });
 
-test("the light follows the story from day into night and back", async ({ page }) => {
+test("the light rises once, from the deep night of zero to day", async ({ page }) => {
   await ready(page);
   const stage = page.locator("[data-story]");
-  for (const [index, tone] of [[1, "dusk"], [3, "deep"], [4, "dawn"], [5, "day"]] as const) {
+  for (const [index, tone] of [[0, "deep"], [1, "night"], [2, "glass"], [3, "dawn"], [4, "morning"], [5, "day"]] as const) {
     await visit(page, index);
     await expect(stage).toHaveAttribute("data-tone", tone);
   }
-  await visit(page, 2);
-  await expect(stage).toHaveCSS("background-color", "rgb(27, 26, 24)");
+  await expect(stage).toHaveCSS("background-color", "rgb(239, 241, 245)");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#eff1f5");
+});
+
+// Axe cannot judge words over a gradient, so every colour of text is measured here against every ground it can meet.
+test("words keep their contrast on the ground, in the air and where the light is brightest", async ({ page }) => {
+  await page.goto("");
+  const low = await page.evaluate(() => {
+    const pen = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    const light = (...colors: string[]): number => {
+      if (!pen) return NaN;
+      colors.forEach(color => { pen.fillStyle = color; pen.fillRect(0, 0, 1, 1); });
+      const [r = 0, g = 0, b = 0] = [...pen.getImageData(0, 0, 1, 1).data].map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+      return .2126 * r + .7152 * g + .0722 * b;
+    };
+    return ["deep", "night", "glass", "dawn", "morning", "day"].flatMap(tone => {
+      const style = getComputedStyle(document.querySelector(`.scene[data-tone="${tone}"]`) ?? document.body);
+      const read = (name: string): string => style.getPropertyValue(name).trim();
+      return ["--fg", "--muted", "--accent"].flatMap(text => ["--bg", "--low", "--haze"].map(ground => {
+        const [dark = 0, bright = 0] = [light(read(text)), light(read(ground), read("--glass") || "transparent")].sort((a, b) => a - b);
+        return { pair: `${tone} ${text} on ${ground}`, contrast: (bright + .05) / (dark + .05) };
+      }));
+    }).filter(({ contrast }) => Number.isNaN(contrast) || contrast < 4.5);
+  });
+  expect(low).toEqual([]);
+});
+
+// The simulation is tested on its own, without a browser drawing it.
+test("one thread takes the shape of every act and is never cut", async ({ isMobile }) => {
+  test.skip(isMobile, "The simulation does not depend on the device.");
+  const { instance } = await WebAssembly.instantiate(await readFile("src/scripts/physics.wasm"));
+  const physics = instance.exports as unknown as {
+    memory: WebAssembly.Memory; points: () => number; segments: () => number; swell: () => number; hand: () => number; surround: (x: number, y: number, z: number) => number; pitch: (place: number) => number; voice: () => number; waves: () => number; room: (side: number) => number; piano: (frequency: number, force: number) => number; violin: (from: number, to: number) => number; tone_length: () => number;
+    shape: (shape: number, aspect: number, horizon: number, shift: number, still: boolean) => void;
+    step: (dt: number, aspect: number, horizon: number, x: number, y: number, down: boolean) => number;
+  };
+  const aspect = 1.6, horizon = -.74, count = physics.points();
+  const segments = new Float32Array(physics.memory.buffer, physics.segments(), (count - 1) * 4);
+  const thread = () => Array.from({ length: count - 1 }, (_, i) => ({ x: segments[i * 4] ?? NaN, y: segments[i * 4 + 1] ?? NaN }));
+  const run = (seconds: number, x = 0, y = 0, down = false) => {
+    const plucks: number[] = [];
+    for (let i = 0; i < seconds * 60; i++) plucks.push(physics.step(1 / 60, aspect, horizon, x, y, down));
+    return plucks.filter(point => point > 0);
+  };
+  const off = () => Math.max(...thread().map(({ y }) => Math.abs(y - horizon)));
+
+  // Zero is closed: the two ends of the thread meet, within one segment.
+  physics.shape(0, aspect, horizon, 0, true);
+  const closed = thread(), first = closed[0], end = closed.at(-1);
+  expect(Math.hypot((first?.x ?? 9) - (end?.x ?? 0), (first?.y ?? 9) - (end?.y ?? 0))).toBeLessThan(.02);
+
+  // It stays closed while it is pulled, and the finger pinches it and lifts it from the page.
+  const swell = new Float32Array(physics.memory.buffer, physics.swell(), (count - 1) * 2);
+  run(4);
+  const side = thread().reduce((most, point) => point.x > most.x ? point : most, { x: -Infinity, y: 0 });
+  run(.1, side.x - .1, side.y, true);
+  run(.5, side.x + .1, side.y, true);
+  const pulled = thread(), [top, bottom] = [pulled[0], pulled.at(-1)];
+  expect(Math.max(...pulled.map(({ x }) => x))).toBeGreaterThan(side.x + .07);
+  expect(Math.hypot((top?.x ?? 9) - (bottom?.x ?? 0), (top?.y ?? 9) - (bottom?.y ?? 0))).toBeLessThan(.02);
+  expect(Math.min(...swell.filter((_, i) => i % 2 === 0))).toBeLessThan(.85);
+
+  // Through every shape, neighbours stay neighbours, on the way as well as on arrival.
+  for (let shape = 0; shape <= 13; shape++) {
+    physics.shape(shape, aspect, horizon, 0, false);
+    for (let i = 0; i < 40; i++) {
+      run(.1);
+      const now = thread();
+      const gap = Math.max(...now.slice(1).map(({ x, y }, j) => Math.hypot(x - (now[j]?.x ?? NaN), y - (now[j]?.y ?? NaN))));
+      expect(gap, `shape ${shape}`).toBeLessThan(.2);
+    }
+  }
+
+  // Equilibrium: a pull is felt, the thread lets go, and the line returns.
+  physics.shape(3, aspect, horizon, 0, true);
+  expect(off()).toBeLessThan(.001);
+  run(.1, 0, horizon, true);
+  run(.2, 0, horizon + .1, true);
+  expect(off()).toBeGreaterThan(.04);
+  expect(run(.1, 0, horizon + .3, true)).toHaveLength(1);
+  run(12);
+  expect(off()).toBeLessThan(.005);
+
+  // The bow: gliding along the thread holds it without a pluck, and tells how fast the hand goes and where it is.
+  physics.shape(3, aspect, horizon, 0, true);
+  const hand = new Float32Array(physics.memory.buffer, physics.hand(), 4);
+  run(.1, -.5, horizon + .1, true);
+  run(.05, -.5, horizon, true);
+  let plucks = 0;
+  for (let i = 0; i < 60; i++) plucks += physics.step(1 / 60, aspect, horizon, -.5 + i / 60, horizon, true) > 0 ? 1 : 0;
+  expect(plucks).toBe(0);
+  expect(hand[0]).toBe(1);
+  expect(hand[1]).toBeCloseTo(.5 + .48 / aspect / 2.2, 1);
+  expect(hand[3]).toBeGreaterThan(.8);
+
+  // What is seen is what is heard. Pulled, the thread is silent and its note goes up; let go, it sounds as much as it moves,
+  // and each act has its own matter: glass is still at once, inertia goes on longest.
+  const voice = new Float32Array(physics.memory.buffer, physics.voice(), 5 + physics.waves());
+  const loud = () => Math.hypot(...voice.subarray(5));
+  const ring = (shape: number) => {
+    physics.shape(shape, aspect, horizon, 0, true);
+    run(4);
+    const at = thread()[200] ?? { x: 0, y: 0 };
+    run(.05, at.x, at.y - .08, true);
+    run(.1, at.x, at.y, true);
+    let bend = 1, step = 0;
+    while (run(1 / 60, at.x, at.y + step * .004, true).length === 0 && step++ < 100) bend = voice[0] ?? 1;
+    expect(step).toBeLessThan(100);
+    expect(bend).toBeGreaterThan(1.05);
+    const levels = Array.from({ length: 480 }, () => { run(1 / 60, 99, 99); return loud(); });
+    const top = Math.max(...levels);
+    expect(top).toBeGreaterThan(.05);
+    return levels.findLastIndex(level => level > top / 4) / 60;
+  };
+  const [zero = 0, inertia = 0, glass = 0, balance = 0] = [0, 1, 2, 3].map(ring), string = ring(5);
+  expect(glass).toBeLessThan(balance);
+  expect(balance).toBeLessThan(string);
+  expect(zero).toBeLessThan(inertia);
+  expect(inertia).toBeGreaterThan(3 * glass);
+
+  // However heavy, it arrives where it belongs and does not sink under the controls at the foot of the page.
+  physics.shape(0, aspect, horizon, 0, true);
+  physics.shape(1, aspect, horizon, 0, false);
+  run(1.5);
+  for (let i = 0; i < 40; i++) { run(.1); expect(Math.min(...thread().map(({ y }) => y))).toBeGreaterThan(horizon - .16); }
+
+  // Nobody touches it, nobody hears it: no act hums by itself, not even the wave that never stops.
+  for (let shape = 0; shape <= 5; shape++) {
+    physics.shape(shape, aspect, horizon, 0, false);
+    run(20, 99, 99);
+    expect(Math.max(...voice.subarray(5)), `shape ${shape} at rest`).toBeLessThan(.004);
+  }
+
+  // Mersenne's law: half the string sounds an octave higher, two thirds a fifth. In the first acts the thread is heavy, and
+  // everything is an octave lower.
+  expect(physics.pitch(0)).toBeCloseTo(220, 2);
+  expect(physics.pitch(.35)).toBeCloseTo(330, 2);
+  expect(physics.pitch(.5)).toBeCloseTo(440, 2);
+  expect(physics.pitch(1)).toBeCloseTo(733.33, 1);
+  physics.shape(0, aspect, horizon, 0, true);
+  expect(physics.pitch(.5)).toBeCloseTo(220, 2);
+
+  // Around the listener: in the middle both front speakers, on the right the right ones, behind the back ones, and always
+  // the same power, less only with distance.
+  const around = (x: number, z: number): number[] => [...new Float32Array(physics.memory.buffer, physics.surround(x, 0, z), 4)];
+  const [left = 0, right = 1, ...back] = around(0, -1);
+  expect(left).toBeCloseTo(right, 5);
+  expect(back).toEqual([0, 0]);
+  const aside = around(1, 0);
+  expect([aside[0], aside[2]]).toEqual([0, 0]);
+  expect(around(0, 1).slice(0, 2)).toEqual([0, 0]);
+  for (let angle = 0; angle < 360; angle += 7) expect(Math.hypot(...around(Math.sin(angle * Math.PI / 180), Math.cos(angle * Math.PI / 180)))).toBeCloseTo(1, 4);
+  expect(Math.hypot(...around(0, -2))).toBeCloseTo(.5, 4);
+
+  // Both instruments play the note they are asked for, within three cents, and never clip.
+  const peak = (part: Float32Array) => part.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+  const strength = (sound: Float32Array, frequency: number) => {
+    let x = 0, y = 0;
+    sound.forEach((value, i) => { x += value * Math.cos(i * frequency * Math.PI / 24_000); y += value * Math.sin(i * frequency * Math.PI / 24_000); });
+    return Math.hypot(x, y);
+  };
+  const cents = Array.from({ length: 41 }, (_, i) => i - 20);
+  const record = (pointer: number) => new Float32Array(physics.memory.buffer, pointer, physics.tone_length()).slice();
+  for (const sound of [record(physics.piano(440, .25)), record(physics.violin(330, 440))]) {
+    expect(peak(sound)).toBeLessThanOrEqual(1);
+    // After the slide of the violin, and long enough for its vibrato to even out.
+    const steady = sound.subarray(72_000, 132_000);
+    const levels = cents.map(cent => strength(steady, 440 * 2 ** (cent / 1200)));
+    expect(Math.abs(cents[levels.indexOf(Math.max(...levels))] ?? 99)).toBeLessThanOrEqual(3);
+  }
+  // The room is a studio, not a hall: after one second nothing is left of a clap.
+  const clap = record(physics.room(0));
+  expect(peak(clap.subarray(48_000))).toBeLessThan(.002 * peak(clap));
+  // The piano is struck and fades; the bow takes its time.
+  const struck = record(physics.piano(440, .25)), bowed = record(physics.violin(440, 440));
+  expect(peak(struck.subarray(0, 2400))).toBeGreaterThan(5 * peak(struck.subarray(-24_000)));
+  expect(peak(bowed.subarray(0, 2400))).toBeLessThan(.1 * peak(bowed));
+});
+
+test("sound is silent until asked for, and the last act can be played", async ({ page }) => {
+  // A meter on the way to the speakers: a pressed button is not enough, something must be heard.
+  await page.addInitScript(() => {
+    let meter: AnalyserNode | undefined;
+    AudioNode.prototype.connect = new Proxy(AudioNode.prototype.connect, {
+      apply(connect, node: AudioNode, targets: [AudioNode]) {
+        if (targets[0] instanceof AudioDestinationNode) {
+          meter = new AnalyserNode(node.context);
+          Reflect.apply(connect, node, [meter]);
+        }
+        return Reflect.apply(connect, node, targets) as AudioNode;
+      },
+    });
+    Object.assign(window, { level: () => {
+      const samples = new Float32Array(2048);
+      meter?.getFloatTimeDomainData(samples);
+      return Math.max(...samples.map(Math.abs));
+    } });
+  });
+  await ready(page, "#contact");
+  const level = () => page.evaluate(() => (window as unknown as { level: () => number }).level());
+  const sound = page.locator("[data-sound]");
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  expect(await level()).toBe(0);
+  await page.getByRole("button", { name: "Play the string" }).click();
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(level).toBeGreaterThan(.03);
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+});
+
+test("no sound can stay on: it ends with the frames that carry it, and the melody ends by itself", async ({ page }) => {
+  await page.addInitScript(() => {
+    // The voice of the thread, before the room: the only sound without a length of its own.
+    let voice: AnalyserNode | undefined, started = 0, haste = 1;
+    AudioNode.prototype.connect = new Proxy(AudioNode.prototype.connect, {
+      apply(connect, node: AudioNode, targets: [AudioNode]) {
+        if (node instanceof GainNode && targets[0] instanceof BiquadFilterNode) {
+          voice ??= new AnalyserNode(node.context);
+          Reflect.apply(connect, node, [voice]);
+        }
+        return Reflect.apply(connect, node, targets) as AudioNode;
+      },
+    });
+    AudioBufferSourceNode.prototype.start = new Proxy(AudioBufferSourceNode.prototype.start, {
+      apply(start, node: AudioBufferSourceNode, when: [number?]) { started++; Reflect.apply(start, node, when); },
+    });
+    const clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime")?.get;
+    Object.defineProperty(BaseAudioContext.prototype, "currentTime", { get(this: BaseAudioContext) { return (clock?.call(this) as number) * haste; } });
+    const frames = requestAnimationFrame.bind(window);
+    let frozen = false;
+    window.requestAnimationFrame = callback => frozen ? 0 : frames(callback);
+    Object.assign(window, { probe: {
+      level: () => { const samples = new Float32Array(2048); voice?.getFloatTimeDomainData(samples); return Math.max(...samples.map(Math.abs)); },
+      freeze: () => { frozen = true; },
+      hurry: () => { haste = 30; },
+      started: () => started,
+    } });
+  });
+  const probe = (name: "level" | "freeze" | "hurry" | "started") => page.evaluate(what => (window as unknown as { probe: Record<string, () => number> }).probe[what]?.() ?? 0, name);
+  await ready(page, "#contact");
+  await page.getByRole("button", { name: "Play the string" }).click();
+  await expect.poll(() => probe("level")).toBeGreaterThan(.01);
+  // The page hangs in the middle of a note that would ring for seconds.
+  await probe("freeze");
+  await expect.poll(() => probe("level"), { timeout: 1500 }).toBeLessThan(.001);
+  // Nobody touches anything: with a faster clock the practice reaches its end, and nothing more is played.
+  await probe("hurry");
+  let played = await probe("started");
+  await expect.poll(() => probe("started"), { timeout: 15_000 }).toBeGreaterThan(played + 20);
+  // The same number twice, a minute and a half apart on that clock.
+  await expect.poll(async () => {
+    const before = played;
+    played = await probe("started");
+    return played - before;
+  }, { timeout: 15_000, intervals: [3000] }).toBe(0);
+});
+
+test("the reader can stop the motion, and the story still works", async ({ page }) => {
+  await ready(page);
+  const motion = page.getByRole("button", { name: "Motion" });
+  await expect(motion).toHaveAttribute("aria-pressed", "true");
+  await motion.click();
+  await expect(motion).toHaveAttribute("aria-pressed", "false");
+  const picture = page.locator("canvas.thread");
+  await expect(picture).toBeAttached();
+  const still = await picture.screenshot();
+  await page.evaluate(() => new Promise(resolve => { let frames = 30; const next = (): void => { if (frames-- > 0) requestAnimationFrame(next); else resolve(null); }; next(); }));
+  expect(still.equals(await picture.screenshot())).toBe(true);
+  await page.keyboard.press("ArrowDown");
+  await chapter(page, "inertia");
+});
+
+test("the contact card can be kept, and says who it is", async ({ page }) => {
+  await ready(page, "#contact");
+  await expect(page.locator("#contact .aside")).toHaveText("Khova Krishna Pilato, full stack software engineer in Pavia, Italy");
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Contact card" }).click();
+  const card = await readFile(await (await download).path(), "utf8");
+  expect(card).toMatch(/^BEGIN:VCARD\r\n/);
+  expect(card).toContain("FN:Khova Krishna Pilato\r\n");
+  expect(card).toContain("URL:https://krishnapilato.github.io/portfolio");
+});
+
+test("what the pointer touches answers, unless motion is off", async ({ page }, { project }) => {
+  test.skip(project.name !== "desktop", "Hover needs a mouse.");
+  await ready(page, "#contact");
+  const email = page.locator(".email"), line = email.locator("path");
+  const straight = /^M0 10Q[\d.]+ 10 100 10$/;
+  // The pointer may rest on the link from the last click.
+  await page.mouse.move(5, 5);
+  // Every underline is a string: watch it bend, since it is straight again a second later.
+  await line.evaluate(path => { new MutationObserver(() => { path.setAttribute("data-bent", ""); }).observe(path, { attributeFilter: ["d"] }); });
+  await expect(line).toHaveAttribute("d", straight);
+  await email.hover();
+  await expect(line).toHaveAttribute("data-bent", "");
+  await expect(line).toHaveAttribute("d", straight);
+  const letter = page.locator("#contact h2 .c").first();
+  await letter.hover();
+  await expect(letter).toHaveAttribute("style", /--near/);
+  await page.getByRole("button", { name: "Motion" }).click();
+  await line.evaluate(path => { path.removeAttribute("data-bent"); });
+  await letter.hover();
+  await expect(letter).not.toHaveAttribute("style", /--near/);
+  await email.hover();
+  await expect(line).not.toHaveAttribute("data-bent", "");
 });
 
 test.describe("without JavaScript", () => {

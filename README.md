@@ -1,77 +1,107 @@
-# Khova Krishna Pilato — Six acts
+# Six laws of motion
 
-A personal portfolio told as six acts across one day. Each act opens with a question and is lit by a time of day: daylight, dusk, night, deep night, dawn, and daylight again. A soft sun sets behind a horizon line and rises before the end. The professional facts come from the supplied profile, including ComunicatiNET’s reduction in notice processing time from 20 minutes to 2.
+The portfolio of Khova Krishna Pilato, full stack software engineer in Pavia, Italy. One thread, never cut, and it can be played.
 
-[Live portfolio](https://krishnapilato.github.io/portfolio/)
+<p align="center">
+  <a href="https://krishnapilato.github.io/portfolio/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="public/og.jpg">
+      <img src="docs/film.webp" width="960" alt="A short film of the site. A gold thread closes into a ring around the first words and is pulled by the pointer. It becomes a wave, bends at a pane of glass into its colours, lies down as a horizon at dawn, draws one figure for each project, and ends as two strings that move together in full daylight.">
+    </picture>
+  </a>
+</p>
 
-## The experience
+<p align="center"><a href="https://krishnapilato.github.io/portfolio/"><b>Enter the story</b></a><br>The film is silent. On the site, turn on <b>Sound</b> at the bottom right, with headphones if you can.</p>
 
-1. **Threshold** — what software owes the people who use it.
-2. **Two latitudes** — born in Bengaluru, raised in Italy.
-3. **The architecture of restraint** — understand complexity before adding to it.
-4. **Human in the loop** — automation, preparation and responsibility.
-5. **Systems in service** — an index, then one scene per project: Plico, the Cherubini digital edition, ATM Milano, SEA Vision, Intesa Sanpaolo, Capgemini, BiMap, and this portfolio.
-6. **Final approach** — working principles and direct contact.
+## The idea
 
-Wheel, vertical swipe, arrow keys, Page Up/Down and Space move one scene at a time; Shift+Space goes back, Home and End reach the first and last scenes. A scene taller than the screen scrolls within itself before the story moves on. The act index, the project index and a Next link jump directly. Input during a passage is remembered and the passage hurries; wheel inertia never skips a scene.
+A portfolio usually answers “what can this person do?”. This one starts from a different question: what is it like to work with someone who thinks this way?
 
-A passage: the act steps back and fades, a feathered veil of the next act's colour crosses the screen in the direction of travel, and the new act settles with a slow camera move while its title tracks in letter by letter from the centre. Only transforms and opacity animate. With reduced motion requested, scenes cross-fade in place. On a desktop pointer the stage leans gently towards the cursor.
+It is told in six acts. Each one opens with a question and answers it with a law of motion that everybody has felt, even without knowing its name. The same thread runs through all of them. Nothing is there to show off a technique: physics, light and sound appear only where the story needs them, and every detail had to give a reason to stay.
 
-Inactive scenes are inert and excluded from the accessibility tree; navigation announces the current scene and focus follows the incoming heading. Titles keep their full text as the accessible name. The page offers no context menu or text selection; the email address stays a working `mailto:` link.
+## What happens
 
-Without JavaScript, the page is a scrollable document containing every act and every project, each in its own light. Print restores the full document in black on white.
+| Act | What you see | What it says |
+| --- | --- | --- |
+| **Zero** | A line closes into a ring | Everything is measured from here |
+| **Inertia** | A wave that nothing pushes | Take the next step, then the one after it |
+| **Refraction** | A line bends at a pane of glass and opens into colours | A change of direction is not a break |
+| **Equilibrium** | The line lies down and becomes the horizon, at dawn | Calm is made of small corrections |
+| **Work** | A weight moves; then the thread draws every project | Effort counts when something moves |
+| **Resonance** | Two strings, in full daylight. Play one and the other answers | An invitation to write |
 
-## Development
+The night of the first act has become day by the last one, a little at a time.
 
-Astro, TypeScript and GSAP. Static HTML, one local Inter Tight font, no UI framework, no remote fonts or scripts. The production base is `/portfolio`.
+## The thread is an instrument
+
+Glide along it and it sings like a violin. Pull it and let go, and it rings like a piano until it is still. Where you touch it decides the note, how far you pull bends it, how fast you move brings it closer.
+
+There are no recordings. The sound is the movement of the thread itself, so what you hear and what you see begin and end together. The thread also changes matter as the story goes on: slack at zero, a rod of glass in refraction, a rope under load at work, and at the end a string in tune.
+
+## Details worth looking for
+
+- **The pointer** is a small loop of thread. It stays open until there is something to touch, and then it closes.
+- **Every arrival** is a fade out of the colour of the act, also after a reload, and the page opens where you left it.
+- **Every passage** between two acts moves by the law of the act it leads to, and going back runs it the other way.
+- **Every underline** is a string. Cross it with the pointer and it rings.
+- **No sound can stay on.** If a finger slips, a call comes in or the page freezes, the thread falls silent by itself in about half a second, and the melody never goes on for ever.
+- **A wrong address** leads to a page where the same thread writes 404 in a single stroke.
+
+## For everyone
+
+- Sound is off until you ask for it. **Motion** stops every movement, and starts off if your system asks for less of it.
+- Everything works with a mouse, a finger, or only the keyboard. Screen readers get plain titles and one act at a time.
+- Without a graphics card, the thread is drawn in a simpler way. Without JavaScript, the page is a plain document with every word in it.
+- No cookies, no analytics, no forms. Nothing about you is collected.
+
+## How it is made
+
+| For | With | Because |
+| --- | --- | --- |
+| The page | Astro | The words arrive first, as plain HTML |
+| The passages | GSAP, Lenis | Timing is part of the writing |
+| The thread and its sound | Rust, compiled to WebAssembly | One simulation for the eye and the ear, light enough for a phone |
+| The light on the thread | Three.js, WebGPU | Loaded only where a graphics card can use it |
+| The type | Mona Sans | One family, one file, served from here |
+
+The reasons behind each choice, and what each one costs, are in **[Decisions](DECISIONS.md)**.
+
+## Quality
+
+Nothing is published unless every check passes, with no warnings allowed:
+
+- **Reading and moving:** the whole story is walked through on a desktop and on a phone profile, by wheel, finger and keyboard.
+- **Access:** every act goes through the automatic checks for WCAG 2.2 AA. Lighthouse must give 100 for accessibility, best practices and SEO, and at least 90 for performance.
+- **Weight:** each part has a size limit. The page, its styles and its first script stay under 50 kB in all, compressed.
+- **Safety:** hostile addresses are tried against the page, dependencies are checked for known problems and valid signatures, and the browser is told to refuse anything that did not come from here.
+- **Code:** the strictest rules of TypeScript, ESLint, Knip and Clippy.
+
+**Browsers:** Chrome and Edge from 138, Firefox from 147, Safari from 26, the same floor as Bootstrap 6. An older one may show the page as a plain document.
+
+What these checks cannot see: Safari, Firefox, real phones and real screen readers. Those need a person.
+
+## Run it
+
+It needs [Node.js](https://nodejs.org) 26.15.1 or later.
 
 ```sh
 npm ci
-npm run dev            # immediate local development at /portfolio/
-npm run lint
-npm run check
-npm run build
-npm run preview
-npm run verify         # complete release gates
-npm run check:updates  # optional dependency freshness report
+npm run dev      # http://localhost:4321/portfolio/
+npm run verify   # every check above; needs "npx playwright install chromium" once
+npx ncu          # is anything out of date?
 ```
 
-Before running browser gates locally, install Chromium with `npx playwright install chromium` (Linux: `npx playwright install --with-deps chromium`). Standalone `npm run test:e2e` and `npm run lighthouse` require a current build. `verify` builds automatically. Dependency freshness does not block local development or deployment; Dependabot proposes updates daily.
+The simulation comes already compiled. After a change in `physics/`, run `npm run physics`, which needs [Rust](https://rustup.rs) and picks the right version by itself.
 
-## Source
-
-- `src/content/profile.ts`: validated English copy and project details.
-- `src/components/Scene.astro`: an act: question, title, note, reading, the project index and contact links.
-- `src/components/Project.astro`: a project scene inside the fifth act.
-- `src/components/Title.astro`: scene titles, split into letters by the script.
-- `src/pages/index.astro`: the acts and project scenes in order, the act index, the Next link, the sky and the veil.
-- `src/scripts/story.ts`: passages, normalized input, in-scene scrolling, focus and pointer depth.
-- `src/styles/tokens.css`: local font and the five tones of light.
-- `src/styles/base.css`: responsive composition, progressive enhancement and print.
-- `src/layouts/Base.astro`: metadata and document shell.
-
-## Release gates
-
-The GitHub Actions workflow runs `npm run gates` on pull requests and pushes to `main`. Deployment depends on every gate passing:
-
-- ESLint with SonarJS, zero warnings; Knip for unused code and dependencies.
-- Astro and TypeScript checks, then the static production build.
-- Size limits: HTML 5 kB, CSS 3 kB and JavaScript 30 kB (Brotli), fonts 50 kB uncompressed.
-- Playwright on production output in desktop and mobile Chromium: input, inertia, in-scene scrolling, deep links, project scenes, the veil, focus, contacts, cross-fade with reduced motion requested, no-JavaScript reading, metadata and runtime errors. Every act and project scene is checked with Axe under both light and dark system preferences. Layout checks cover 320×568 and 375×640 portrait, plus 667×375 and 800×420 landscape.
-- Lighthouse, three runs: median performance at least 90; accessibility, best practices and SEO 100.
-
-Automated checks are not an accessibility certification. Real-device reading, screen-reader behaviour and Dark Reader still merit manual review. Chromium emulation does not cover Safari or Firefox. Required checks for merging depend on repository branch protection; this workflow blocks deployment on failure.
-
-## Security and privacy
-
-Content is validated at build time using Zod: plain text, unique slug ids, validated email, and HTTPS links to approved hosts without credentials. Astro escapes text; ESLint forbids unsafe HTML sinks and dynamic code. Hashes are matched against known scenes, never rendered as markup.
-
-Production builds carry a restrictive CSP with Astro-generated script/style hashes, same-origin assets, no frames, workers or objects, and Trusted Types enforced. External links use `noopener noreferrer`; the document sends no referrer. Fonts and scripts are local. There are no analytics, cookies, storage writes or forms. GitHub Pages cannot set protections that require HTTP headers, such as `frame-ancestors`.
+| To change | Look in |
+| --- | --- |
+| The words and the projects | `src/content/profile.ts` |
+| The colours of each act | `src/styles/tokens.css` |
+| The passages between acts | `src/scripts/story.ts` |
+| How the thread moves and sounds | `physics/src/lib.rs` |
+| What the pointer and the links do | `src/scripts/touch.ts` |
+| The film on this page | `docs/film.webp` |
 
 ## Rights
 
-All rights reserved © Khova Krishna Pilato unless otherwise stated.
-
-## License
-
-All rights reserved — see LICENSE
+All rights reserved © Khova Krishna Pilato, unless otherwise stated. See [LICENSE](LICENSE). Mona Sans is used under the SIL Open Font License.

@@ -8,13 +8,25 @@ import tseslint from "typescript-eslint";
 export default defineConfig([
   globalIgnores(["dist", ".astro", ".lighthouseci", "playwright-report", "test-results"]),
   js.configs.recommended,
-  tseslint.configs.strict,
-  tseslint.configs.stylistic,
+  // The strictest sets, which read the types as well as the text. Astro's own checker covers the .astro files.
+  {
+    files: ["**/*.ts"],
+    extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    rules: { "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }] },
+  },
+  // The tests listen in on the browser by wrapping its own methods, which need no "this" until they are called.
+  { files: ["e2e/**"], rules: { "@typescript-eslint/unbound-method": "off" } },
+  {
+    files: ["**/*.astro"],
+    extends: [tseslint.configs.strict, tseslint.configs.stylistic],
+  },
   astro.configs["flat/recommended"],
   // The same rules SonarLint runs in the editor; `--max-warnings 0` turns any warning into a failure.
   sonarjs.configs.recommended,
   {
     languageOptions: { globals: globals.browser },
+    linterOptions: { reportUnusedDisableDirectives: "error", reportUnusedInlineConfigs: "error" },
     rules: {
       // No dynamic code, no HTML sinks: the site renders only escaped text.
       "no-eval": "error",

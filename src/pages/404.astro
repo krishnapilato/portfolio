@@ -1,0 +1,24 @@
+---
+import Base from "../layouts/Base.astro";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+// Served by GitHub Pages for every address that does not exist. It never repeats the address, so nothing typed there reaches the page.
+---
+<Base title="Page not found" description="There is no page at this address." missing>
+  <div class="stage" data-lost data-ready data-tone="deep">
+    <div class="sky" aria-hidden="true"></div>
+    <main>
+      <section class="scene project-scene" id="lost" aria-labelledby="lost-title">
+        <div class="statement">
+          <p class="question">What is left when an address leads nowhere?</p>
+          <h1 id="lost-title">Still one thread.</h1>
+          <p class="aside">Error 404</p>
+        </div>
+        <div class="reading">
+          <p class="prose">There is no page here. The address may be mistyped, or the page has moved.</p>
+          <p class="project-links"><a href={base}>Back to the start</a> <a href={`${base}#work`}>See the work</a></p>
+        </div>
+      </section>
+    </main>
+  </div>
+</Base>
+<script src="../scripts/lost.ts"></script>

@@ -1,5 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/scripts/main.ts"],
-  "ignoreDependencies": ["@fontsource-variable/inter-tight"]
+  "entry": ["src/scripts/{main,lost}.ts!"],
+  "includeEntryExports": true,
+  "treatConfigHintsAsErrors": true,
+  "ignoreDependencies": ["@fontsource-variable/mona-sans"]
 }

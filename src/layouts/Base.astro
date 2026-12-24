@@ -1,11 +1,29 @@
 ---
+import { createHash } from "node:crypto";
+import { profile } from "../content/profile";
 import "../styles/tokens.css";
 import "../styles/base.css";
 
-interface Props { title: string; description: string }
-const { title, description } = Astro.props;
+interface Props { title: string; description: string; /** The page for addresses that do not exist: not to be indexed, shared or described. */ missing?: boolean }
+const { title, description, missing = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const canonical = new URL(base, Astro.site);
+const image = new URL("og.jpg", canonical).href;
+// Who the page is about, for search engines. The copy is validated as plain text; "<" is escaped all the same.
+const person = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "ProfilePage",
+  url: canonical.href,
+  mainEntity: {
+    "@type": "Person", name: profile.name, jobTitle: profile.role, url: canonical.href,
+    address: { "@type": "PostalAddress", addressLocality: "Pavia", addressCountry: "IT" },
+    sameAs: [profile.linkedin, profile.github, profile.instagram],
+  },
+}).replaceAll("<", "\\u003c");
+// Before anything is drawn, the page takes the colour of the act its address names; the fade then starts from there. The policy
+// lets exactly this line run, by its hash. The address is only compared with the ids of the page.
+const ground = `document.documentElement.dataset.tone=document.getElementById(location.hash.slice(1))?.dataset.tone??"deep"`;
+if (!missing) Astro.csp?.insertScriptHash(`sha384-${createHash("sha384").update(ground).digest("base64")}`);
 ---
 <!doctype html>
 <html lang="en">
@@ -15,16 +33,29 @@ const canonical = new URL(base, Astro.site);
     <meta name="description" content={description} />
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#faf9f6" />
+    <meta name="theme-color" content="#12142a" />
+    {missing ? <meta name="robots" content="noindex" /> : <Fragment>
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="profile" />
     <meta property="og:url" content={canonical.href} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={`${profile.name}: one thread, closed in a circle, on indigo`} />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href={canonical.href} />
+    </Fragment>}
     <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    {!missing && <link rel="expect" href="#ground" blocking="render" />}
     <title>{title}</title>
+    {/* Data, not code: nothing here is executed. */}
+    {/* eslint-disable-next-line astro/no-set-html-directive */}
+    {!missing && <script is:inline type="application/ld+json" set:html={person} />}
   </head>
   <body>
     <slot />
+    {/* eslint-disable-next-line astro/no-set-html-directive, astro/no-unsafe-inline-scripts */}
+    {!missing && <script is:inline id="ground" set:html={ground} />}
   </body>
 </html>

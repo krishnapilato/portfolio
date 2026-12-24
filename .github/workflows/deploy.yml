@@ -17,14 +17,19 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
+      # Every action is pinned to a commit: a tag can be moved to other code, a commit cannot. Dependabot keeps them current.
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26'
+          node-version-file: package.json
+          check-latest: true
           cache: npm
 
       - name: Install dependencies
@@ -33,18 +38,23 @@ jobs:
       - name: Install browser for end-to-end tests
         run: npx playwright install --with-deps chromium
 
-      # Lint (SonarJS, zero warnings), unused code and dependencies, type check and build, size budget,
-      # end-to-end and accessibility tests, Lighthouse scores. Any failure stops the deploy.
+      # The simulation is linted and compiled here from its source, so what is published never depends on a binary
+      # built on someone's computer.
+      - name: Physics
+        run: npm run physics:lint && npm run physics
+
+      # Known vulnerabilities and package signatures, lint with types (zero warnings), unused code and dependencies, type check
+      # and build, size budget, end-to-end, security and accessibility tests, Lighthouse scores. Any failure stops the deploy.
       - name: Quality gates
         run: npm run gates
 
       - name: Setup Pages
         if: github.event_name != 'pull_request'
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload artifact
         if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
 
@@ -52,6 +62,7 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       pages: write
       id-token: write
@@ -61,4 +72,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
