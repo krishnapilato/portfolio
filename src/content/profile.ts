@@ -39,20 +39,20 @@ export const { person: profile, scenes, projects } = content.parse({
   scenes: [
     {
       id: "start", label: "Zero", tone: "deep", title: "Khova Krishna Pilato",
-      question: "Where do I start?",
-      text: ["With the people who use my software.", "I build tools for Milan’s transit teams and apps for readers and researchers."],
-      note: "Full stack engineer in Pavia, Italy",
+      question: "What is there before a name?",
+      text: ["Zero looks like nothing. It is also where every measure starts.", "I build tools for Milan’s transit teams and apps for readers and researchers."],
+      note: "Full stack software engineer in Pavia, Italy",
     },
     {
       id: "inertia", label: "Inertia", tone: "night", title: "Keep moving.",
-      question: "What keeps us moving?",
-      text: ["A moving body keeps its speed and direction until a force changes them. That’s inertia.", "I learned the habit before I knew the word. On a difficult day, I look for one small thing I can finish. By the time I’m done, I usually know what to try next."],
+      question: "Why does a thing go on when nothing is pushing it?",
+      text: ["A body in motion stays in motion. Physics calls it inertia and asks for no other reason.", "I learned the habit early, long before I learned the word. It was never speed, and it was not courage. Only the next step, and then the one after it."],
       note: "The first law",
     },
     {
       id: "refraction", label: "Refraction", tone: "glass", title: "Bent, not broken.",
       question: "Is it broken, or are you looking at it through something new?",
-      text: ["A straw seems to snap at the waterline. The light bends as it passes from water into air.", "Moving from Bengaluru to Italy taught me to ask what gets lost in translation. Sometimes a change of language is enough to see the same problem differently."],
+      text: ["Light changes direction when it enters another substance. A straw in a glass of water looks snapped, and it is whole.", "I was born in Bengaluru and grew up in Italy. Another language, another light, other rules for the same things. What is obvious on one side of the glass is a question on the other, and I learned to ask it."],
       note: "Born in Bengaluru. Raised in Italy.",
     },
     {
@@ -62,9 +62,9 @@ export const { person: profile, scenes, projects } = content.parse({
       note: "Disturb the line. It finds its way back.",
     },
     {
-      id: "work", label: "Work", tone: "morning", title: "Time saved.",
-      question: "How do I measure my work?",
-      text: ["In physics, work depends on how far a force moves something. In software, I look at how much time a task takes.", "At ATM Milano, a service notice that took twenty minutes now takes two."],
+      id: "work", label: "Work", tone: "morning", title: "Force, until something moves.",
+      question: "When does effort become work?",
+      text: ["In physics, effort that moves nothing is not work, however tired it leaves you. I find that definition severe, and useful.", "So I start from the person: what they are trying to move, and what stands in the way. Often the answer is to take something away."],
       note: "Selected work, 2022 to 2026",
     },
     {
@@ -77,8 +77,8 @@ export const { person: profile, scenes, projects } = content.parse({
   projects: [
     {
       id: "atm", label: "ATM Milano", title: "Twenty minutes became two.", context: "Public transport, ComunicatiNET, 2026",
-      text: "Transit staff draft, review and publish service notices in one place. The same workflow handles weekly bulletins and their PDF and TXT files.",
-      outcome: "Processing a notice takes 90% less time.", stack: ["C#", ".NET 10", "Blazor Server", "SQL Server"],
+      text: "Processing a service notice used to take transit staff twenty minutes. Now they draft, review and publish it in one place, along with the weekly bulletins and their PDF and TXT files.",
+      outcome: "One rule behind every decision: nothing that already works may break.", stack: ["C#", ".NET 10", "Blazor Server", "SQL Server"],
     },
     {
       id: "plico", label: "Plico", title: "Every page, on one table.", context: "Android app, personal project, 2026",
@@ -96,7 +96,7 @@ export const { person: profile, scenes, projects } = content.parse({
       id: "bimap", label: "BiMap", title: "A map that says what it does not know.", context: "Open data, personal project",
       text: "Explore 124,000 records from Italy’s Ministry of Culture. Each location is labelled exact or approximate, with uncertainties explained beside the record.",
       outcome: "Search in seconds without downloading a 320 MB catalogue.", stack: ["Java", "Spring Boot", "Angular", "SQLite"],
-      links: [{ label: "BiMap", href: "https://github.com/krishnapilato/bimap" }, { label: "Open the map", href: "https://krishnapilato.github.io/bimap/" }],
+      links: [{ label: "BiMap on GitHub", href: "https://github.com/krishnapilato/bimap" }, { label: "Open the map", href: "https://krishnapilato.github.io/bimap/" }],
     },
     {
       id: "cherubini", label: "Cherubini edition", title: "Find the word you do not know.", context: "Digital humanities, personal project, 2026",

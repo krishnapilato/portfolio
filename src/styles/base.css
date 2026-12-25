@@ -48,7 +48,7 @@ h3, #lost h1 { font-size: clamp(2.5rem, 4.6vw, 5.4rem); }
    what is still under it. In refraction a pane of glass stands on the right half. The first layer changes single pixels by one or
    two steps of 255: nobody sees it, but without it a dark gradient shows rings. */
 .sky { display: none; }
-[data-ready] .sky { display: block; position: fixed; inset: 0 0 13%; background: url("./grain.png"), radial-gradient(circle 80vmax at 68% var(--sun), var(--haze), color-mix(in srgb, var(--haze) 45%, transparent) 45%, transparent); border-bottom: 1px solid var(--line); box-shadow: 0 13vh 4vh var(--low); pointer-events: none; transition: border-color 1.6s var(--slow), box-shadow 1.6s var(--slow); }
+[data-ready] .sky { display: block; position: fixed; inset: 0 0 13%; background: url("./grain.png"), radial-gradient(circle 80vmax at 68% var(--sun), var(--haze), color-mix(in srgb, var(--haze) 45%, transparent) 45%, transparent); border-bottom: 1px solid var(--line); box-shadow: 0 13vh 0 var(--low); pointer-events: none; transition: border-color 1.6s var(--slow), box-shadow 1.6s var(--slow); }
 @media (min-width: 64rem) and (min-height: 43.01rem) { [data-tone="glass"] .sky::after { content: ""; position: absolute; inset: 0 0 -15vh 50%; background: linear-gradient(120deg, #ffffff19, transparent 40%, #ffffff0a); box-shadow: inset 1px 0 #ffffff29; } }
 
 /* The veil: a band of the next act's ground, solid across its middle half and feathered at both ends, waiting below the screen.
@@ -64,22 +64,6 @@ h3, #lost h1 { font-size: clamp(2.5rem, 4.6vw, 5.4rem); }
 @media (orientation: portrait), (min-width: 64rem) and (min-height: 43.01rem) { .thread { opacity: 1; } }
 /* Behind a scene that has to scroll it steps back, and the words fade out above the links at the bottom. */
 [data-long] .thread { opacity: .14; }
-/* Keep the moving backdrop small. The two toggles share one pane.
-   A more opaque tint protects labels that preview another chapter's palette. */
-:is(.chapters, .next a, .controls, .chapter-label, .hint) {
-  border-radius: 2rem;
-  background: linear-gradient(155deg, #ffffff12, transparent 65%), var(--low);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent), 0 4px 16px #08092412;
-}
-@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  @supports (backdrop-filter: blur(1px)) {
-    :is(.chapters, .next a, .controls, .chapter-label) {
-      background-color: color-mix(in srgb, var(--low) var(--frost, 55%), transparent);
-      backdrop-filter: blur(14px) saturate(125%);
-    }
-    .chapter-label { --frost: 94%; }
-  }
-}
 [data-long] .scene { mask-image: linear-gradient(to top, transparent calc(4rem + env(safe-area-inset-bottom)), #000 calc(5rem + env(safe-area-inset-bottom))); }
 [data-near] { cursor: grab; }
 [data-held] { cursor: grabbing; }
@@ -105,13 +89,17 @@ h3, #lost h1 { font-size: clamp(2.5rem, 4.6vw, 5.4rem); }
 .chapters { position: fixed; right: clamp(.5rem, 2vw, 2rem); top: 50%; transform: translateY(-50%); display: grid; z-index: 2; }
 .chapters a { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; text-decoration: none; font-size: .75rem; color: var(--muted); }
 .chapters a[aria-current="step"] { color: var(--accent); font-weight: 600; }
-.chapters [aria-current] .act { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 50%; width: 2rem; line-height: 2rem; text-align: center; }
+/* Refraction opens its colours under the first numbers: only white keeps its contrast there. */
+[data-tone="glass"] .chapters a:not([aria-current]) { color: #fff; }
+.chapters a::after { content: ""; position: absolute; right: 0; width: 1px; height: 1.25rem; background: var(--accent); transform: scaleY(0); transition: transform .4s var(--slow); }
+.chapters a:hover::after { transform: scaleY(.6); }
+.chapters a[aria-current="step"]::after { transform: none; }
 /* The label wears the light of the act it leads to. */
-.chapter-label { position: absolute; right: 3.25rem; white-space: nowrap; padding: .5rem .75rem; color: var(--fg); opacity: 0; transform: translateX(.5rem); pointer-events: none; transition: opacity .25s, transform .4s var(--slow); }
+.chapter-label { position: absolute; right: 3.25rem; white-space: nowrap; padding: .5rem .75rem; background: var(--bg); color: var(--fg); opacity: 0; transform: translateX(.5rem); pointer-events: none; transition: opacity .25s, transform .4s var(--slow); }
 .chapters a:hover { color: var(--fg); }
 .chapters a:hover .chapter-label, .chapters a:focus-visible .chapter-label { opacity: 1; transform: none; }
 .next { position: fixed; left: var(--gutter); bottom: calc(env(safe-area-inset-bottom) + clamp(.5rem, 2.5vh, 1.25rem)); z-index: 2; }
-.next a { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem 1rem; color: var(--fg); font-size: .75rem; text-decoration: none; }
+.next a { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem 1rem .5rem 0; color: var(--fg); font-size: .75rem; text-decoration: none; }
 .next-kind { color: var(--muted); }
 .next-arrow { font-size: 1rem; color: var(--accent); transition: transform .3s; }
 .next a:focus-visible { text-decoration: none; }
@@ -122,12 +110,12 @@ h3, #lost h1 { font-size: clamp(2.5rem, 4.6vw, 5.4rem); }
 :is(a, button):active { translate: 0 1px; }
 .stage:not([data-ready]) :is(.next, .controls, .play) { display: none; }
 .controls { position: fixed; right: clamp(.5rem, 2vw, 2rem); bottom: calc(env(safe-area-inset-bottom) + clamp(.5rem, 2.5vh, 1.25rem)); z-index: 2; display: flex; }
-.hint { position: absolute; bottom: calc(100% + .5rem); right: 0; white-space: nowrap; padding: .5rem .75rem; color: var(--accent); font-size: .8125rem; pointer-events: none; }
+.hint { position: absolute; right: 100%; top: 0; line-height: 2.75rem; padding-right: 1rem; white-space: nowrap; color: var(--accent); font-size: .75rem; pointer-events: none; }
 .controls button { min-width: 2.75rem; min-height: 2.75rem; padding: .5rem .625rem; font-size: .75rem; color: var(--fg); transition: color .3s; }
 /* A hollow ring fills when a control is on. */
 .controls button span { display: inline-flex; align-items: center; gap: .4rem; }
 .controls button span::before { content: ""; width: .55rem; height: .55rem; box-sizing: border-box; border: 1px solid currentColor; border-radius: 50%; }
-.controls [aria-pressed="true"] span::before { background: var(--accent); border-color: var(--accent); }
+.controls [aria-pressed="true"] span::before { background: currentColor; }
 .controls [aria-pressed="false"] { color: var(--muted); }
 .controls button:hover { color: var(--accent); }
 .play { --mark: currentColor; min-height: 2.75rem; margin-bottom: 1.25rem; padding: .5rem 1.25rem; background: var(--gold); color: var(--indigo); font-size: 1rem; transition: background-color .3s, color .3s; }
@@ -181,13 +169,14 @@ html:has([data-ready]), html:has([data-ready]) body { height: 100dvh; overflow: 
   #equilibrium .reading { max-width: 56ch; }
   #equilibrium :is(.question, .aside) { margin-inline: auto; }
   [data-ready] #equilibrium { padding-bottom: 20vh; }
+  /* The title starts where the reading does, and the weight has the room below it. */
+  #work .statement { align-self: start; }
   [data-ready] #contact { padding-bottom: 24vh; }
   /* The lower part of the screen belongs to the drawing of each project. */
   [data-ready] .project-scene { padding-bottom: 40vh; }
 }
 @media (orientation: landscape) and ((max-width: 63.99rem) or (max-height: 43rem)) {
   [data-ready]:has(#start[aria-hidden="false"]) .thread { opacity: .14; }
-
 }
 /* Upright screens: the name stands inside the ring, and every other act keeps its words above the thread. */
 @media (orientation: portrait) {
@@ -197,7 +186,7 @@ html:has([data-ready]), html:has([data-ready]) body { height: 100dvh; overflow: 
   [data-ready] #start .statement { display: grid; place-content: center; justify-items: center; height: 82vw; margin-right: -3rem; text-align: center; }
   #start .question { max-width: 18ch; margin-bottom: .5rem; font-size: .875rem; }
   #start h1 { max-width: 4.2em; font-size: 12.5vw; }
-  #start .aside { max-width: 20ch; margin-top: .75rem; font-size: min(4vw, 1rem); text-wrap: balance; }
+  #start .aside { max-width: 20ch; margin-top: .5rem; font-size: min(3.6vw, 1rem); text-wrap: balance; }
 }
 /* The list of projects needs the whole height of a phone; a tablet has room for the thread as well. */
 @media (orientation: portrait) and (max-height: 60rem) {
@@ -219,12 +208,12 @@ html:has([data-ready]), html:has([data-ready]) body { height: 100dvh; overflow: 
   .prose { font-size: 1rem; line-height: 1.6; }
   .prose + .prose { margin-top: 1rem; }
   .opening .prose:first-child { font-size: 1.25rem; }
-
   .outcome { font-size: 1.125rem; margin-block: .75rem; }
   .contact-links { margin-top: 1.25rem; }
   .links { gap: .5rem; justify-content: space-between; }
-  .next { left: .75rem; right: 10.25rem; }
-  .next a { gap: .375rem; padding-inline: .75rem; }
+  .next { left: 1.5rem; right: 10.25rem; }
+  .next a { gap: .375rem; padding-right: 0; }
+  .hint { right: .625rem; top: calc(100% - .625rem); padding: 0; line-height: 1rem; }
   [data-ready] #start .statement { margin-right: -2.5rem; }
   .work-index a { display: grid; gap: .125rem; padding-block: .5rem; }
 }

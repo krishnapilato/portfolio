@@ -303,7 +303,7 @@ export function startStory(stage: HTMLElement | null): void {
         .fromTo(incoming.querySelectorAll(FRAME), { opacity: 0 }, { opacity: 1, duration: .25, ease: "none", clearProps: "opacity" });
       return;
     }
-    if (outgoing.dataset["act"] === incoming.dataset["act"]) cut.timeScale(passage.pace ?? 1.7);
+    if (outgoing.dataset["act"] === incoming.dataset["act"]) cut.timeScale(1.7);
     cut.add(exit(outgoing, direction, passage), 0);
     // Between two scenes in the same light there is nothing to veil: the words alone travel.
     if (curtain && outgoing.dataset["tone"] !== incoming.dataset["tone"]) cut.add(veil(curtain, incoming, direction, passage.way), .1);

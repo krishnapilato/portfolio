@@ -27,8 +27,7 @@ export function splitTitles(stage: HTMLElement): void {
 // The motion language, kept quiet and exact. The act steps back as a veil of the next act's light passes over the screen
 // like a slow exposure. Under it the new act settles with a long camera move: its title tracks in from the centre, letter
 // by letter, the question and the reading follow. The thread crosses above the veil and is never cut.
-// Like a lens, the page can hold one distance at a time: what leaves goes out of focus, what arrives comes into it.
-// Besides that blur, on two blocks of words and for a second, only transforms and opacity move.
+// Only transforms and opacity move.
 gsap.config({ nullTargetWarn: false });
 export const readVar = (element: HTMLElement, name: string): string => getComputedStyle(element).getPropertyValue(name).trim();
 export const FRAME = ".statement, .reading";
@@ -40,20 +39,12 @@ interface Passage {
   leave: (direction: number) => gsap.TweenVars;
   arrive: (direction: number) => gsap.TweenVars;
   ease?: string;
-  pace?: number;
 }
 // Sideways the reading travels further than the title, as what is nearer does from a moving train.
 const travel = (share: number) => (i: number): number => share * innerWidth * (1 + i * .35);
-// Projects stand side by side, on one wall.
+// Projects stand side by side, on one wall, and all arrive alike: what sets them apart is what the thread does.
 const GALLERY: Passage = { way: "across", leave: d => ({ x: travel(-.4 * d) }), arrive: d => ({ x: travel(.35 * d) }) };
 const PASSAGES: Record<string, Passage> = {
-  atm: { ...GALLERY, pace: 1.94, ease: "power4.out" },
-  plico: { way: "bent", pace: 1.58, leave: d => ({ x: travel(-.2 * d), skewX: 6 * d }), arrive: d => ({ x: travel(.18 * d), skewX: -9 * d, rotation: 2 * d }) },
-  bookshelf: { ...GALLERY, pace: 1.8, arrive: d => ({ x: travel(.12 * d), rotation: -3 * d }), ease: "back.out(.45)" },
-  bimap: { way: "rise", pace: 1.65, leave: d => ({ y: -46 * d }), arrive: d => ({ y: 58 * d }), ease: "elastic.out(1,.55)" },
-  cherubini: { ...GALLERY, pace: 1.5, arrive: d => ({ x: travel(.16 * d), skewX: 5 * d }), ease: "power3.out" },
-  earlier: { ...GALLERY, pace: 1.92, arrive: d => ({ x: travel(.1 * d) }), ease: "power4.out" },
-  portfolio: { ...GALLERY, pace: 1.62, arrive: d => ({ scale: 1 - .06 * d, rotation: -2 * d }), ease: "elastic.out(1,.52)" },
   // It keeps moving after the push.
   inertia: { way: "across", leave: d => ({ x: travel(-.25 * d) }), arrive: d => ({ x: travel(.25 * d) }) },
   // It enters at an angle, and straightens.
@@ -86,9 +77,9 @@ export function entrance(scene: HTMLElement): gsap.core.Timeline {
 }
 
 // The long camera move runs on its own, outside the passage: the reader can move on as soon as the words are there.
-export function camera(scene: HTMLElement, direction: number, { arrive, ease = "expo.out", pace = 1 }: Passage): void {
+export function camera(scene: HTMLElement, direction: number, { arrive, ease = "expo.out" }: Passage): void {
   const rest = { x: 0, y: 0, rotation: 0, skewX: 0, scale: 1 };
-  gsap.fromTo(scene.querySelectorAll(FRAME), { ...rest, opacity: 1, ...arrive(direction) }, { ...rest, duration: 2.4 / pace, ease, overwrite: "auto" });
+  gsap.fromTo(scene.querySelectorAll(FRAME), { ...rest, opacity: 1, ...arrive(direction) }, { ...rest, duration: 2.4, ease, overwrite: "auto" });
 }
 
 // After a passage the words lose their inline styles; a scene that has left loses everything, camera included.

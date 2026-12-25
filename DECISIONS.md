@@ -14,7 +14,7 @@ The first idea was dust floating in light. It would have been pretty, and it sai
 
 ### A gesture for each project
 
-Touch a project title and the drawing responds. A pulse runs through the twenty arches of ATM and lands on the final two. The corner of Plico folds back. The books on the shelf move one after another. Each gesture applies a short sequence of forces to the same thread the reader can pull. The timing of the words follows the material too. Paper turns slowly, wood settles quickly and BiMap springs into place.
+Touch a project title and the drawing responds. A pulse runs through the twenty arches of ATM and lands on the final two. The corner of Plico folds back. The books on the shelf move one after another. Each gesture applies a short sequence of forces to the same thread the reader can pull. The words of every project arrive the same way, from the side, so the thread is the only thing that sets one project apart from the next.
 
 The drawings come to rest after seven seconds of simulation without input. The weight gets twelve seconds to travel. The opening ring and the travelling wave keep moving at a lower frame rate. A hidden tab suspends the simulation.
 
@@ -104,4 +104,5 @@ A budget is only useful when it is close to the truth, so the limits sit just ab
 | Recorded samples | They would always sound the same, whatever the thread does. |
 | Moving backgrounds, particles, tilting cards | Nothing to say. |
 | Words going out of focus between acts | It looked good, and it held the page still for more than half a second at the first passage. Smooth comes first. |
+| Glass panels behind the controls | The one around the chapters cut the thread in two, and the thread is never cut. |
 | Analytics and cookies | The page does not need to know who is reading. |

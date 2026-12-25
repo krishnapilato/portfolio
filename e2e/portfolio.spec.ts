@@ -378,7 +378,7 @@ test("each project has its own scene, reached from the work index or in sequence
   await expect(page).toHaveURL(/#bimap$/);
   await expect(page.locator("#bimap h3")).toHaveAccessibleName("A map that says what it does not know.");
   await expect(page.locator('.chapters [aria-current="step"]')).toHaveAttribute("href", "#work");
-  await expect(page.getByRole("link", { name: "BiMap", exact: true })).toHaveAttribute("href", "https://github.com/krishnapilato/bimap");
+  await expect(page.getByRole("link", { name: "BiMap on GitHub" })).toHaveAttribute("href", "https://github.com/krishnapilato/bimap");
   await expect(page.locator("#bimap .stack")).toHaveText("Java, Spring Boot, Angular, SQLite");
   await page.keyboard.press("ArrowDown");
   await chapter(page, "cherubini");
