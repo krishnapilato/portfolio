@@ -33,17 +33,29 @@ function string(link: HTMLAnchorElement, still: () => boolean): void {
 /** The letters of a title swell under the pointer, as the thread does where it moves. */
 function letters(stage: HTMLElement, still: () => boolean): void {
   const near = new Set<HTMLElement>();
-  const rest = (): void => { near.forEach(letter => letter.style.removeProperty("--near")); near.clear(); };
-  addEventListener("pointermove", event => {
-    if (event.pointerType !== "mouse" || still()) { rest(); return; }
+  const forces = new Map<HTMLElement, number>();
+  let frame = 0;
+  const rest = (): void => { cancelAnimationFrame(frame); near.forEach(letter => letter.style.removeProperty("--near")); near.clear(); };
+  const update = (event: PointerEvent): void => {
+    if (still()) { rest(); return; }
+    // Read every box before changing styles so each glyph shares the same layout pass.
+    forces.clear();
     stage.querySelectorAll<HTMLElement>('[data-scene][aria-hidden="false"] .c').forEach(letter => {
       const { left, top, width, height } = letter.getBoundingClientRect();
       const force = 1 - Math.hypot(event.clientX - left - width / 2, event.clientY - top - height / 2) / FIELD;
+      forces.set(letter, force);
+    });
+    forces.forEach((force, letter) => {
       if (force > 0) {
         letter.style.setProperty("--near", force.toFixed(2));
         near.add(letter);
       } else if (near.delete(letter)) letter.style.removeProperty("--near");
     });
+  };
+  addEventListener("pointermove", event => {
+    if (event.pointerType !== "mouse" || still()) { rest(); return; }
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => { update(event); });
   }, { passive: true });
   document.documentElement.addEventListener("pointerleave", rest);
 }
@@ -62,24 +74,61 @@ function loop(stage: HTMLElement, still: () => boolean): void {
   stage.append(tie);
   const hand = { x: 0, y: 0 }, at = { x: 0, y: 0 };
   const show = (next: boolean): void => {
-    if (next && tie.hidden) Object.assign(at, hand);
+    if (next && tie.hidden) {
+      Object.assign(at, hand);
+      tie.style.transform = `translate(${at.x}px, ${at.y}px)`;
+    }
     tie.hidden = !next;
   };
   addEventListener("pointermove", event => {
     hand.x = event.clientX;
     hand.y = event.clientY;
     show(event.pointerType === "mouse" && !still());
+    if (!tie.hidden && !frame) { svg.style.animationPlayState = "running"; frame = requestAnimationFrame(follow); }
   }, { passive: true });
   document.documentElement.addEventListener("pointerleave", () => { show(false); });
-  gsap.ticker.add((_, milliseconds) => {
-    if (tie.hidden) return;
+  let frame = 0, last = 0;
+  function follow(now: number): void {
+    frame = 0;
+    const milliseconds = Math.min(now - last, 32);
+    last = now;
+    if (tie.hidden || still() || (hand.x === at.x && hand.y === at.y)) { svg.style.animationPlayState = ""; return; }
     const x = hand.x - at.x, y = hand.y - at.y, left = Math.exp(-milliseconds / 55);
-    at.x = hand.x - x * left;
-    at.y = hand.y - y * left;
+    at.x = Math.abs(x) < .01 ? hand.x : hand.x - x * left;
+    at.y = Math.abs(y) < .01 ? hand.y : hand.y - y * left;
     // Pulled along, it stretches the way it goes; the angle is undone inside, so the open end does not spin.
     const pull = Math.min(Math.hypot(x, y) / 120, .45), angle = Math.atan2(y, x);
     tie.style.transform = `translate(${at.x}px, ${at.y}px) rotate(${angle}rad) scale(${1 + pull}, ${1 - pull * .6}) rotate(${-angle}rad)`;
-  });
+    frame = requestAnimationFrame(follow);
+  }
+}
+
+/** Count simulated seconds so a slow device still gets the entire settling movement. */
+export function animateThread(step: (dt: number) => void, scene: () => string | undefined): (paused: boolean) => void {
+  let frame = 0, last = 0, age = 0;
+  function run(now: number): void {
+    frame = 0;
+    const id = scene();
+    const ambient = id === "start" || id === "inertia";
+    if (!ambient && age >= (id === "work" ? 12 : 7)) return;
+    frame = requestAnimationFrame(run);
+    const quiet = ambient && age >= 6;
+    if (quiet && now - last < (id === "start" ? 64 : 40)) return;
+    const dt = Math.min(Math.max(0, now - last) / 1000, quiet ? .075 : 1 / 30);
+    last = now;
+    age += dt;
+    step(dt);
+  }
+  return paused => {
+    age = 0;
+    if (paused || document.hidden) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    } else if (!frame) {
+      last = performance.now() - 16;
+      frame = requestAnimationFrame(run);
+    }
+  };
 }
 
 /** One rule for the whole page: whatever the reader touches, the thread feels it. */

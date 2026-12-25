@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import type { loadPhysics } from "../src/scripts/physics";
+import { Navigation } from "../src/scripts/navigation";
 
 const CHAPTERS = ["start", "inertia", "refraction", "equilibrium", "work", "contact"];
 const PROJECTS = ["atm", "plico", "bookshelf", "bimap", "cherubini", "earlier", "portfolio"];
@@ -25,6 +27,23 @@ const visit = async (page: Page, index: number): Promise<void> => {
   await chapter(page, CHAPTERS[index] ?? "start");
 };
 const axe = (page: Page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]);
+
+test("the visible, incoming and queued scenes stay distinct until the cut finishes", ({ isMobile }) => {
+  test.skip(isMobile, "The navigation model is independent of the browser.");
+  const nav = new Navigation(["start", "work", "bookshelf", "contact"], "#work");
+  expect(nav.resolve("#constructor")).toBe(0);
+  nav.begin(2);
+  expect(nav.queue(3)).toBe(true);
+  expect([nav.active, nav.destination, nav.current]).toEqual([1, 2, 3]);
+  expect(nav.reveal()).toBe(2);
+  expect(nav.queue(2)).toBe(false);
+  expect(nav.finish()).toBeUndefined();
+  expect(nav.busy).toBe(false);
+  nav.begin(1);
+  nav.queue(0);
+  expect(nav.reveal()).toBe(1);
+  expect(nav.finish()).toBe(0);
+});
 
 // Errors are observed throughout a complete read, not only during initial loading.
 test("reads every chapter without console, request or CSP errors", async ({ page }) => {
@@ -100,6 +119,23 @@ test("every act arrives with a fade, out of its own colour, also after a reload"
     expect(Math.max(...steps)).toBeLessThan(.35);
     await expect(page.locator("body")).toHaveCSS("opacity", "1");
   }
+});
+
+test("the opening text remains centred in the ring after the camera settles", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Portrait layouts put the name in the ring instead.");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await ready(page);
+  const reading = page.locator("#start .reading");
+  const centred = async () => {
+    const box = await reading.boundingBox();
+    return Math.abs((box?.y ?? 0) + (box?.height ?? 0) / 2 - 720 * .48);
+  };
+  await expect.poll(centred).toBeLessThan(2);
+  await page.keyboard.press("ArrowRight");
+  await chapter(page, "inertia");
+  await page.keyboard.press("Home");
+  await chapter(page, "start");
+  await expect.poll(centred).toBeLessThan(2);
 });
 
 test("keyboard navigation and the chapter index agree", async ({ page }) => {
@@ -521,20 +557,37 @@ test("words keep their contrast on the ground, in the air and where the light is
 });
 
 // The simulation is tested on its own, without a browser drawing it.
+// Each comparison needs independent Rust memory, with the same interface as the browser.
+type Physics = Awaited<ReturnType<typeof loadPhysics>>;
+async function simulation(): Promise<() => Physics> {
+  const module = await WebAssembly.compile(await readFile("src/scripts/physics.wasm"));
+  return () => new WebAssembly.Instance(module).exports as unknown as Physics;
+}
+
+test("a cached project follows both dimensions of the viewport", async ({ isMobile }) => {
+  test.skip(isMobile, "The simulation does not depend on the device.");
+  const create = await simulation();
+  const live = create(), reference = create();
+  const segments = (p: Physics) => new Float32Array(p.memory.buffer, p.segments(), (p.points() - 1) * 4);
+  live.shape(8, 1.6, -.74, 0, true);
+  for (const [aspect, horizon] of [[.6, -.74], [.6, -.6]] as const) {
+    reference.shape(8, aspect, horizon, 0, true);
+    for (let i = 0; i < 420; i++) live.step(1 / 60, aspect, horizon, 0, 0, false, true);
+    const target = segments(reference);
+    const error = segments(live).reduce((max, value, i) => Math.max(max, Math.abs(value - (target[i] ?? NaN))), 0);
+    expect(error).toBeLessThan(.001);
+  }
+});
+
 test("one thread takes the shape of every act and is never cut", async ({ isMobile }) => {
   test.skip(isMobile, "The simulation does not depend on the device.");
-  const { instance } = await WebAssembly.instantiate(await readFile("src/scripts/physics.wasm"));
-  const physics = instance.exports as unknown as {
-    memory: WebAssembly.Memory; points: () => number; segments: () => number; swell: () => number; hand: () => number; surround: (x: number, y: number, z: number) => number; pitch: (place: number) => number; voice: () => number; waves: () => number; room: (side: number) => number; piano: (frequency: number, force: number) => number; violin: (from: number, to: number) => number; tone_length: () => number;
-    shape: (shape: number, aspect: number, horizon: number, shift: number, still: boolean) => void;
-    step: (dt: number, aspect: number, horizon: number, x: number, y: number, down: boolean) => number;
-  };
+  const physics = (await simulation())();
   const aspect = 1.6, horizon = -.74, count = physics.points();
   const segments = new Float32Array(physics.memory.buffer, physics.segments(), (count - 1) * 4);
   const thread = () => Array.from({ length: count - 1 }, (_, i) => ({ x: segments[i * 4] ?? NaN, y: segments[i * 4 + 1] ?? NaN }));
   const run = (seconds: number, x = 0, y = 0, down = false) => {
     const plucks: number[] = [];
-    for (let i = 0; i < seconds * 60; i++) plucks.push(physics.step(1 / 60, aspect, horizon, x, y, down));
+    for (let i = 0; i < seconds * 60; i++) plucks.push(physics.step(1 / 60, aspect, horizon, x, y, down, false));
     return plucks.filter(point => point > 0);
   };
   const off = () => Math.max(...thread().map(({ y }) => Math.abs(y - horizon)));
@@ -582,7 +635,7 @@ test("one thread takes the shape of every act and is never cut", async ({ isMobi
   run(.1, -.5, horizon + .1, true);
   run(.05, -.5, horizon, true);
   let plucks = 0;
-  for (let i = 0; i < 60; i++) plucks += physics.step(1 / 60, aspect, horizon, -.5 + i / 60, horizon, true) > 0 ? 1 : 0;
+  for (let i = 0; i < 60; i++) plucks += physics.step(1 / 60, aspect, horizon, -.5 + i / 60, horizon, true, false) > 0 ? 1 : 0;
   expect(plucks).toBe(0);
   expect(hand[0]).toBe(1);
   expect(hand[1]).toBeCloseTo(.5 + .48 / aspect / 2.2, 1);
@@ -656,20 +709,161 @@ test("one thread takes the shape of every act and is never cut", async ({ isMobi
   };
   const cents = Array.from({ length: 41 }, (_, i) => i - 20);
   const record = (pointer: number) => new Float32Array(physics.memory.buffer, pointer, physics.tone_length()).slice();
-  for (const sound of [record(physics.piano(440, .25)), record(physics.violin(330, 440))]) {
+  for (const sound of [record(physics.tanpura(440, .25)), record(physics.bansuri(330, 440))]) {
     expect(peak(sound)).toBeLessThanOrEqual(1);
-    // After the slide of the violin, and long enough for its vibrato to even out.
+    // Measure the steady part after the slide.
     const steady = sound.subarray(72_000, 132_000);
     const levels = cents.map(cent => strength(steady, 440 * 2 ** (cent / 1200)));
     expect(Math.abs(cents[levels.indexOf(Math.max(...levels))] ?? 99)).toBeLessThanOrEqual(3);
   }
+  // The fundamental of the low bansuri should dominate the nasal upper partials.
+  const muted = record(physics.bansuri(165, 165)).subarray(24_000, 60_000);
+  expect(strength(muted, 495)).toBeLessThan(.2 * strength(muted, 165));
   // The room is a studio, not a hall: after one second nothing is left of a clap.
   const clap = record(physics.room(0));
   expect(peak(clap.subarray(48_000))).toBeLessThan(.002 * peak(clap));
-  // The piano is struck and fades; the bow takes its time.
-  const struck = record(physics.piano(440, .25)), bowed = record(physics.violin(440, 440));
+  // The tanpura is plucked and fades; the air column takes its time.
+  const struck = record(physics.tanpura(440, .25)), blown = record(physics.bansuri(440, 440));
   expect(peak(struck.subarray(0, 2400))).toBeGreaterThan(5 * peak(struck.subarray(-24_000)));
-  expect(peak(bowed.subarray(0, 2400))).toBeLessThan(.1 * peak(bowed));
+  expect(peak(blown.subarray(0, 2400))).toBeLessThan(.1 * peak(blown));
+});
+
+test("the same impulse travels differently through each material", async ({ isMobile }) => {
+  test.skip(isMobile, "The simulation does not depend on the device.");
+  const create = await simulation();
+  const thread = (shape: number) => {
+    const physics = create();
+    physics.shape(shape, 1.6, -.74, 0, true);
+    const y = new Float32Array(physics.memory.buffer, physics.segments(), (physics.points() - 1) * 4);
+    return { y, strike: physics.strike, step: () => physics.step(1 / 60, 1.6, -.74, 0, 0, false, true) };
+  };
+  const measure = (shape: number) => {
+    // Subtract the unplayed copy so breathing and travelling waves do not count as a response.
+    const played = thread(shape), rest = thread(shape);
+    played.strike(130, 2);
+    let peak = 0, tail = 0, echo = 0;
+    for (let frame = 0; frame < 120; frame++) {
+      played.step();
+      rest.step();
+      for (let i = 1; i < played.y.length; i += 4) {
+        const delta = Math.abs((played.y[i] ?? NaN) - (rest.y[i] ?? NaN));
+        peak = Math.max(peak, delta);
+        if (frame >= 60) tail = Math.max(tail, delta);
+        if (frame < 42 && i === 381 * 4 + 1) echo = Math.max(echo, delta);
+      }
+    }
+    return { peak, tail, echo };
+  };
+  expect(measure(1).tail).toBeGreaterThan(5 * measure(2).tail);
+  expect(measure(3).peak).toBeGreaterThan(2 * measure(4).peak);
+  expect(measure(5).echo).toBeGreaterThan(.01);
+  expect(measure(7).peak).toBeGreaterThan(2 * measure(8).peak);
+});
+
+test("the surface blends with the material and responds with sound muted", async ({ isMobile }) => {
+  test.skip(isMobile, "The same surface buffer drives both painters.");
+  const physics = (await simulation())();
+  const finish = new Float32Array(physics.memory.buffer, physics.surface(), 6);
+  const shape = (id: number, still = true) => { physics.shape(id, 1.6, -.74, 0, still); };
+  const frames = (count: number, held = false, y = -.74) => {
+    for (let i = 0; i < count; i++) physics.step(1 / 60, 1.6, -.74, 0, y, held, true);
+  };
+  const profiles = new Set<string>();
+  for (let id = 0; id < 13; id++) {
+    shape(id);
+    profiles.add(finish.slice(0, 4).join());
+    expect(finish[5]).toBe(0);
+  }
+  expect(profiles.size).toBe(13);
+  shape(2);
+  const glass = finish.slice();
+  shape(7, false);
+  frames(42);
+  const halfway = finish.slice();
+  shape(7);
+  expect(halfway[1]).toBeCloseTo(((glass[1] ?? 0) + (finish[1] ?? 0)) / 2);
+  expect(halfway[2]).toBeCloseTo(((glass[2] ?? 0) + (finish[2] ?? 0)) / 2);
+  shape(3);
+  frames(12, true);
+  const light = finish[5] ?? 0;
+  expect(light).toBeGreaterThan(0);
+  frames(6, true, -.61);
+  expect(finish[4]).toBeCloseTo(.5, 2);
+  expect(finish[5]).toBeGreaterThan(light);
+  frames(60);
+  expect(finish[5]).toBeLessThan(.001);
+});
+
+test("material and touch shape the sound at the same pitch", async ({ isMobile }) => {
+  test.skip(isMobile, "The synthesizer does not depend on the device.");
+  const synth = (await simulation())();
+  const measure = (shape: number, along = .2, speed = .5, pull = .1) => {
+    synth.shape(shape, 1.6, -.74, 0, true);
+    const samples = new Float32Array(synth.memory.buffer, synth.pluck(220, along, speed, pull), synth.tone_length());
+    const energy = (start: number, end: number) => samples.subarray(start, end).reduce((sum, value) => sum + value * value, 0);
+    const partial = (hz: number) => {
+      let x = 0, y = 0;
+      samples.subarray(480, 5280).forEach((value, i) => {
+        x += value * Math.cos(i * hz * Math.PI / 24_000);
+        y += value * Math.sin(i * hz * Math.PI / 24_000);
+      });
+      return Math.hypot(x, y);
+    };
+    return { attack: energy(0, 480), brightness: partial(440) / partial(220), tail: energy(48_000, 52_800) };
+  };
+  expect(measure(1).tail).toBeGreaterThan(10 * measure(2).tail);
+  expect(measure(8).attack).toBeGreaterThan(measure(7).attack);
+  expect(measure(2).tail).toBeGreaterThan(measure(2, .8).tail);
+  expect(measure(3, .2, 1).brightness).toBeGreaterThan(measure(3, .2, 0).brightness);
+  expect(measure(3, .2, .1, .2).attack).toBeGreaterThan(measure(3, .2, .1, .01).attack);
+  expect(measure(3, .5).brightness).toBeLessThan(.1 * measure(3).brightness);
+});
+
+test("muting skips analysis without changing the thread or its next audible frame", async ({ isMobile }) => {
+  test.skip(isMobile, "The simulation does not depend on the device.");
+  const create = await simulation();
+  const simulate = (muted: boolean) => {
+    const physics = create();
+    physics.shape(3, 1.6, -.74, 0, true);
+    const voice = new Float32Array(physics.memory.buffer, physics.voice(), physics.waves() + 5);
+    const before = voice.slice();
+    for (let i = 0; i < 30; i++) physics.step(1 / 60, 1.6, -.74, 0, -.74 + i * .005, i < 20, muted);
+    if (muted) expect(voice).toEqual(before);
+    physics.step(1 / 60, 1.6, -.74, 0, 0, false, false);
+    expect(voice).not.toEqual(before);
+    return { voice, segments: new Float32Array(physics.memory.buffer, physics.segments(), (physics.points() - 1) * 4) };
+  };
+  expect(simulate(true)).toEqual(simulate(false));
+});
+
+test("the opening shortcuts lead straight to work and contact", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await ready(page);
+  await page.getByRole("link", { name: "View projects" }).click();
+  await chapter(page, "work");
+  await page.keyboard.press("Home");
+  await chapter(page, "start");
+  await page.getByRole("link", { name: "Contact me" }).click();
+  await chapter(page, "contact");
+});
+
+test("rapid sound toggles share a single audio context", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.AudioContext = new Proxy(AudioContext, {
+      construct(target, args) {
+        document.documentElement.dataset["contexts"] = String(Number(document.documentElement.dataset["contexts"] ?? 0) + 1);
+        return Reflect.construct(target, args) as AudioContext;
+      },
+    });
+  });
+  await ready(page);
+  const control = page.locator("[data-sound]");
+  await control.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); button.click(); });
+  await expect(page.locator("html")).toHaveAttribute("data-contexts", "1");
+  await expect(control).toHaveAttribute("aria-pressed", "true");
+  await control.click();
+  await expect(control).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("html")).toHaveAttribute("data-contexts", "1");
 });
 
 test("sound is silent until asked for, and the last act can be played", async ({ page }) => {
@@ -729,25 +923,24 @@ test("no sound can stay on: it ends with the frames that carry it, and the melod
       freeze: () => { frozen = true; },
       hurry: () => { haste = 30; },
       started: () => started,
+      seconds: () => voice?.context.currentTime ?? 0,
     } });
   });
-  const probe = (name: "level" | "freeze" | "hurry" | "started") => page.evaluate(what => (window as unknown as { probe: Record<string, () => number> }).probe[what]?.() ?? 0, name);
+  const probe = (name: "level" | "freeze" | "hurry" | "started" | "seconds") => page.evaluate(what => (window as unknown as { probe: Record<string, () => number> }).probe[what]?.() ?? 0, name);
   await ready(page, "#contact");
   await page.getByRole("button", { name: "Play the string" }).click();
   await expect.poll(() => probe("level")).toBeGreaterThan(.01);
   // The page hangs in the middle of a note that would ring for seconds.
   await probe("freeze");
   await expect.poll(() => probe("level"), { timeout: 1500 }).toBeLessThan(.001);
-  // Nobody touches anything: with a faster clock the practice reaches its end, and nothing more is played.
+  // The phrase is scheduled once. Even after 90 seconds of audio time,
+  // reading without touching the thread must never trigger another note.
+  const played = await probe("started");
+  expect(played).toBeGreaterThan(0);
   await probe("hurry");
-  let played = await probe("started");
-  await expect.poll(() => probe("started"), { timeout: 15_000 }).toBeGreaterThan(played + 20);
-  // The same number twice, a minute and a half apart on that clock.
-  await expect.poll(async () => {
-    const before = played;
-    played = await probe("started");
-    return played - before;
-  }, { timeout: 15_000, intervals: [3000] }).toBe(0);
+  const start = await probe("seconds");
+  await expect.poll(() => probe("seconds"), { timeout: 6500 }).toBeGreaterThan(start + 90);
+  expect(await probe("started")).toBe(played);
 });
 
 test("the reader can stop the motion, and the story still works", async ({ page }) => {
@@ -763,6 +956,32 @@ test("the reader can stop the motion, and the story still works", async ({ page 
   expect(still.equals(await picture.screenshot())).toBe(true);
   await page.keyboard.press("ArrowDown");
   await chapter(page, "inertia");
+});
+
+test("reading a project stops rendering until the title is touched", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Measure the desktop animation clock once.");
+  await ready(page, "#bookshelf");
+  await expect(page.locator("canvas.thread")).toBeAttached();
+  // Count requests from the page itself. Playwright polling stays outside the page clock.
+  await page.evaluate(() => {
+    const request = window.requestAnimationFrame.bind(window);
+    let count = 0;
+    window.requestAnimationFrame = callback => {
+      document.documentElement.dataset["frames"] = String(++count);
+      return request(callback);
+    };
+  });
+  const frames = (): Promise<string | null> => page.locator("html").getAttribute("data-frames");
+  await expect.poll(frames).not.toBeNull();
+  await expect.poll(async () => {
+    const before = await frames();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return before === await frames();
+  }, { timeout: 21000 }).toBe(true);
+  const stopped = await frames();
+  await page.locator("#bookshelf h3").dispatchEvent("pointerenter", { pointerType: "touch" });
+  await expect.poll(frames).not.toBe(stopped);
+  await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the contact card can be kept, and says who it is", async ({ page }) => {

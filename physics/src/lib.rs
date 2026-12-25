@@ -14,7 +14,6 @@ const RATE: f32 = 480.0;
 const FRICTION: f32 = 40.0;
 /// How close the pointer must come to catch the thread, how far it can pull, and how many points it bends.
 const REACH: f32 = 0.03;
-const SNAP: f32 = 0.16;
 const FINGER: usize = 26;
 /// A held point follows the finger at once, as something solid does, and a bow makes it shiver, this many times a second.
 const GRIP: f32 = 2600.0;
@@ -37,6 +36,7 @@ const WORK: u32 = 4;
 const RESONANCE: u32 = 5;
 
 struct Thread {
+    viewport: [u32; 2],
     target: [Point; POINTS],
     position: [Point; POINTS],
     velocity: [Point; POINTS],
@@ -45,6 +45,7 @@ struct Thread {
     /// For the painters: both ends of every segment; how thick it looks, and how far it stands out from the page.
     segments: [[f32; 4]; SEGMENTS],
     swell: [[f32; 2]; SEGMENTS],
+    surface: [f32; 6],
     shape: u32,
     /// Seconds since the first act and since this one.
     time: f32,
@@ -55,6 +56,7 @@ struct Thread {
     rest: f32,
     /// What it is made of now, on the way from one act to the next.
     matter: Matter,
+    origin: Matter,
     /// The shape itself moves, too: how fast, so that only what the thread does on its own is heard.
     drift: [Point; POINTS],
     held: Option<usize>,
@@ -75,8 +77,8 @@ struct Thread {
 thread_local! {
     static THREAD: RefCell<Thread> = const {
         RefCell::new(Thread {
-            target: [[0.0; 2]; POINTS], position: [[0.0; 2]; POINTS], velocity: [[0.0; 2]; POINTS], depth: [0.0; POINTS], sinking: [0.0; POINTS], segments: [[0.0; 4]; SEGMENTS], swell: [[1.0, 0.0]; SEGMENTS],
-            shape: 0, time: 0.0, age: 0.0, shift: 0.0, rest: 0.0, matter: matter(0), drift: [[0.0; 2]; POINTS], held: None, pause: 0.0, pointer: [99.0; 2], pace: 0.0, pinch: 0.0, pinched: [99.0; 2], hand: [0.0; 4], voice: [0.0; 5 + WAVES],
+            viewport: [0; 2], target: [[0.0; 2]; POINTS], position: [[0.0; 2]; POINTS], velocity: [[0.0; 2]; POINTS], depth: [0.0; POINTS], sinking: [0.0; POINTS], segments: [[0.0; 4]; SEGMENTS], swell: [[1.0, 0.0]; SEGMENTS], surface: [0.0; 6],
+            shape: 0, time: 0.0, age: 0.0, shift: 0.0, rest: 0.0, matter: matter(0), origin: matter(0), drift: [[0.0; 2]; POINTS], held: None, pause: 0.0, pointer: [99.0; 2], pace: 0.0, pinch: 0.0, pinched: [99.0; 2], hand: [0.0; 4], voice: [0.0; 5 + WAVES],
         })
     };
     static SPEAKERS: RefCell<[f32; 4]> = const { RefCell::new([0.0; 4]) };
@@ -215,7 +217,8 @@ fn curve(shape: u32, s: f32, time: f32, aspect: f32, horizon: f32) -> Point {
     match shape {
         // Zero: closed on itself, breathing.
         0 => {
-            let radius = 0.66_f32.min(aspect * 0.8);
+            // Leave the chapter rail clear on square and narrow landscape screens.
+            let radius = 0.66_f32.min(aspect * if aspect > 1.0 { 0.39 } else { 0.78 });
             // Beside the name, or around it on an upright screen, where the page leaves 7% above the ring.
             let [cx, cy] = if aspect > 1.0 { [aspect * 0.48, 0.04] } else { [0.0, 0.86 - aspect * 0.82] };
             let breath = radius * (1.0 + 0.012 * (time * 0.8).sin());
@@ -239,40 +242,88 @@ fn curve(shape: u32, s: f32, time: f32, aspect: f32, horizon: f32) -> Point {
     }
 }
 
-/// What the thread is made of. Everything is divided by its mass, so a heavy thread has small numbers and answers slowly.
+/// Internal spring and damping coefficients are per unit mass. External
+/// impulses and finger forces still need the inverse mass (mobility).
 #[derive(Clone, Copy)]
 struct Matter {
-    /// How strongly it is drawn to the shape of the act.
     pull: f32,
-    /// How fast the air takes its movement away.
     drag: f32,
-    /// Tension: how fast a wave runs along it.
     tension: f32,
-    /// Resistance to bending: a cord has none, a wire keeps a wide curve and sends its short waves ahead of the long ones.
     rigidity: f32,
+    mobility: f32,
+    slip: f32,
+    gauge: f32,
+    glass: f32,
+    coupling: f32,
+    finish: [f32; 4],
 }
 
-/// The thread is tuned by the story: slack and heavy at zero, taut and clear at the end.
 const fn matter(shape: u32) -> Matter {
-    let (pull, drag, tension, rigidity) = match shape {
-        // Zero: a heavy cord that nobody has tightened yet.
-        0 => (9.0, 1.7, 26_000.0, 0.0),
-        // Inertia: the same weight, and almost nothing that stops it.
-        1 => (7.0, 0.55, 36_000.0, 0.0),
-        // Refraction: a rod of glass. It hardly bends, and it is still at once.
-        2 => (34.0, 3.6, 52_000.0, 30_000.0),
-        // Equilibrium: a spring, that goes past its place before it finds it.
-        3 => (17.0, 1.1, 66_000.0, 3_000.0),
-        // Resonance: a string in tune, that rings for a long time.
-        RESONANCE => (60.0, 0.6, 120_000.0, 1_000.0),
-        // Work: a rope under load, firm and short.
-        _ => (30.0, 3.0, 90_000.0, 6_000.0),
+    // Restore, air drag, wave speed squared, bending stiffness, mobility, release distance, diameter.
+    // Keep 4*tension + 16*rigidity + 8*FRICTION*RATE below 4*RATE² throughout the blend.
+    let (pull, drag, tension, rigidity, mobility, slip, gauge) = match shape {
+        0 => (9.0, 1.85, 23_000.0, 0.0, 0.72, 0.21, 1.06),               // heavy loop
+        1 => (7.5, 0.5, 32_000.0, 0.0, 0.83, 0.20, 0.96),                // travelling wave
+        2 => (42.0, 4.8, 63_000.0, 29_000.0, 0.85, 0.145, 0.79),         // glass
+        3 => (23.0, 1.15, 58_000.0, 2_500.0, 1.30, 0.225, 0.92),         // spring
+        WORK => (34.0, 3.2, 95_000.0, 6_000.0, 0.60, 0.135, 1.23),       // loaded rope
+        RESONANCE => (60.0, 0.65, 118_000.0, 1_000.0, 1.25, 0.18, 0.83), // paired strings
+        6 => (46.0, 3.0, 112_000.0, 9_000.0, 0.9, 0.14, 1.0),            // ATM, taut cable
+        7 => (21.0, 3.8, 38_000.0, 3_000.0, 1.4, 0.205, 0.76),           // Plico, paper
+        8 => (36.0, 4.1, 76_000.0, 21_000.0, 0.65, 0.13, 1.18),          // Bookshelf, wood
+        9 => (28.0, 1.7, 73_000.0, 1_500.0, 1.16, 0.19, 0.86),           // BiMap, elastic loop
+        10 => (18.0, 2.6, 43_000.0, 8_000.0, 0.82, 0.17, 1.09),          // Cherubini, binding
+        11 => (52.0, 2.3, 104_000.0, 16_000.0, 0.74, 0.12, 0.94),        // machinery
+        12 => (26.0, 1.25, 85_000.0, 2_000.0, 1.18, 0.20, 1.0),          // portfolio
+        _ => (30.0, 3.0, 90_000.0, 6_000.0, 1.0, 0.16, 1.0),
     };
-    Matter { pull, drag, tension, rigidity }
+    // Braid relief, gloss, opacity, grain. Both painters use the same finish.
+    let finish = match shape {
+        0 => [0.85, 0.62, 1.0, 0.14],
+        1 => [0.22, 0.48, 0.76, 0.08],
+        2 => [0.0, 1.0, 0.36, 0.0],
+        3 => [0.08, 0.92, 0.97, 0.03],
+        WORK => [1.0, 0.2, 1.0, 0.44],
+        RESONANCE => [0.05, 0.95, 0.85, 0.0],
+        6 => [0.58, 0.78, 1.0, 0.06],
+        7 => [0.0, 0.06, 0.84, 0.72],
+        8 => [0.0, 0.22, 1.0, 1.0],
+        9 => [0.1, 0.35, 0.8, 0.12],
+        10 => [0.76, 0.24, 0.96, 0.65],
+        11 => [0.0, 0.98, 1.0, 0.18],
+        _ => [0.5, 0.65, 0.93, 0.14],
+    };
+    Matter { pull, drag, tension, rigidity, mobility, slip, gauge, finish, glass: if shape == 2 { 0.44 } else { 0.0 }, coupling: if shape == RESONANCE { 18.0 } else { 0.0 } }
+}
+
+impl Matter {
+    // Start from the current blend even if the previous transition was interrupted.
+    fn towards(self, goal: Self, age: f32) -> Self {
+        let t = (age / 1.4).min(1.0);
+        let mix = |a: f32, b: f32| a + (b - a) * t * t * (3.0 - 2.0 * t);
+        Self {
+            pull: mix(self.pull, goal.pull),
+            drag: mix(self.drag, goal.drag),
+            tension: mix(self.tension, goal.tension),
+            rigidity: mix(self.rigidity, goal.rigidity),
+            mobility: mix(self.mobility, goal.mobility),
+            slip: mix(self.slip, goal.slip),
+            gauge: mix(self.gauge, goal.gauge),
+            glass: mix(self.glass, goal.glass),
+            coupling: mix(self.coupling, goal.coupling),
+            finish: std::array::from_fn(|i| mix(self.finish[i], goal.finish[i])),
+        }
+    }
+
+    // A denser second medium slows the transmitted wave and reflects part of it.
+    fn response(self, i: usize) -> f32 {
+        if i >= POINTS / 2 { 1.0 - self.glass } else { 1.0 }
+    }
 }
 
 impl Thread {
     fn aim(&mut self, aspect: f32, horizon: f32) {
+        self.viewport = [aspect.to_bits(), horizon.to_bits()];
         if self.shape == WORK || self.shape > RESONANCE {
             let scale = 0.42 * (aspect / 1.2).min(1.0);
             trace(&figure(self.shape, self.age, aspect / scale), &mut self.target, scale, aspect * 1.1, horizon, self.shift);
@@ -285,28 +336,25 @@ impl Thread {
 
     fn advance(&mut self) {
         let dt = 1.0 / RATE;
-        // One matter turns into the next while the thread travels.
-        let goal = matter(self.shape);
-        let turn = 1.0 - (-dt * 3.0_f32).exp();
-        for (now, goal) in
-            [(&mut self.matter.pull, goal.pull), (&mut self.matter.drag, goal.drag), (&mut self.matter.tension, goal.tension), (&mut self.matter.rigidity, goal.rigidity)]
-        {
-            *now += (goal - *now) * turn;
-        }
-        let Matter { pull, drag, tension, rigidity } = self.matter;
+        let Matter { pull, drag, tension, rigidity, mobility, coupling, .. } = self.matter;
+        let grip_force = GRIP * mobility;
+        let grip_drag = 70.0 * mobility.sqrt();
         // On the way the thread is calmer and more willing, so it arrives before it starts to play.
         let travel = (1.0 - self.age / 1.5).max(0.0);
-        let (pull, drag) = (pull + 22.0 * travel, drag + 9.0 * travel);
+        // A fast string folding into the opening ring carries extra momentum.
+        let brake = if self.shape == 0 { 14.0 } else { 9.0 };
+        let (pull, drag) = (pull + 22.0 * travel, drag + brake * travel);
         let mut offset = [[0.0; 2]; POINTS];
         for i in 0..POINTS {
             offset[i] = [self.position[i][0] - self.target[i][0], self.position[i][1] - self.target[i][1]];
         }
-        let (before, sinking, deep) = (self.velocity, self.sinking, self.depth);
-        let press = (self.pace * 0.06).min(0.22);
+        let (before, sinking) = (self.velocity, self.sinking);
+        let press = (self.pace * 0.06).min(0.22) * mobility.min(1.0);
         // Zero is tied: once the ring has closed, each end pulls on what follows the other, and the two move as one.
         let knot = if self.shape == 0 { tension * ((self.age - 1.0) / 2.0).clamp(0.0, 1.0) } else { 0.0 };
         let shiver = 220.0 * (self.pace / 4.0).min(1.0) * ((self.time + self.rest) * SHIVER * TAU).sin();
         for i in 0..POINTS {
+            let response = self.matter.response(i);
             let (left, right) = (i.saturating_sub(1), (i + 1).min(POINTS - 1));
             let beyond = match i {
                 0 => Some(POINTS - 2),
@@ -317,9 +365,11 @@ impl Thread {
             let grip = self.held.map_or(0.0, |held| (1.0 - held.abs_diff(i) as f32 / FINGER as f32).max(0.0));
             let bend = self.depth[left] + self.depth[right] - 2.0 * self.depth[i];
             let shear = sinking[left] + sinking[right] - 2.0 * sinking[i];
-            let force = 1.01 * tension * bend + FRICTION * shear - pull * self.depth[i] - drag * sinking[i] + WHIRL * offset[i][1] + GRIP * grip * grip * (press - self.depth[i])
-                - 70.0 * grip * sinking[i];
-            self.sinking[i] += (force + beyond.map_or(0.0, |beyond| knot * (deep[beyond] - deep[i]))) * dt;
+            let force =
+                1.01 * tension * bend + FRICTION * shear - pull * self.depth[i] - drag * sinking[i] + WHIRL * offset[i][1] + grip_force * grip * grip * (press - self.depth[i])
+                    - grip_drag * grip * sinking[i];
+            let exchange = coupling * (self.depth[POINTS - 1 - i] - self.depth[i]);
+            self.sinking[i] += (force + exchange + beyond.map_or(0.0, |beyond| knot * (self.depth[beyond] - self.depth[i]))) * response * dt;
             let (further, beside) = (i.saturating_sub(2), (i + 2).min(POINTS - 1));
             for axis in 0..2 {
                 // A rod resists the change of its curve, not only its slope.
@@ -331,15 +381,15 @@ impl Thread {
                 if let Some(beyond) = beyond {
                     force += knot * (offset[beyond][axis] - offset[i][axis]);
                 }
-                if self.shape == RESONANCE {
+                if coupling > 0.0 {
                     // What moves one string moves the other, a little.
-                    force += 15.0 * offset[POINTS - 1 - i][axis];
+                    force += coupling * (offset[POINTS - 1 - i][axis] - offset[i][axis]);
                 }
-                force += GRIP * grip * grip * (self.pointer[axis] - self.position[i][axis]) - 70.0 * grip * before[i][axis];
+                force += grip_force * grip * grip * (self.pointer[axis] - self.position[i][axis]) - grip_drag * grip * before[i][axis];
                 if axis == 1 {
                     force += WHIRL * self.depth[i] + shiver * grip * grip;
                 }
-                self.velocity[i][axis] += force * dt;
+                self.velocity[i][axis] += force * response * dt;
             }
         }
         for i in 0..POINTS {
@@ -363,15 +413,16 @@ impl Thread {
         if let Some(held) = self.held {
             let pull = |i: usize| (pointer[0] - self.target[i][0]).hypot(pointer[1] - self.target[i][1]);
             let near = (held.saturating_sub(48)..(held + 49).min(POINTS)).min_by(|&a, &b| pull(a).total_cmp(&pull(b))).unwrap_or(held);
-            self.hand = [1.0, near as f32 / (POINTS - 1) as f32, pull(near).min(SNAP), self.pace];
-            if down && pull(near) < SNAP {
+            self.hand = [1.0, near as f32 / (POINTS - 1) as f32, pull(near).min(self.matter.slip), self.pace];
+            if down && pull(near) < self.matter.slip {
                 self.held = Some(near);
                 return None;
             }
             self.hand[0] = 0.0;
             self.held = None;
             self.pause = 0.35;
-            if !down {
+            if !down && self.hand[2] < REACH {
+                // A tap needs an impulse. A pulled string already stores its own energy.
                 self.strike(held, 1.2);
             }
             return Some(held);
@@ -381,10 +432,10 @@ impl Thread {
         } else if self.pause <= 0.0 {
             let (dx, dy) = (pointer[0] - from[0], pointer[1] - from[1]);
             let length = (dx * dx + dy * dy).max(1e-9);
-            let mut nearest = REACH;
+            let mut nearest = REACH * REACH;
             for (i, [x, y]) in self.position.iter().enumerate() {
                 let along = (((x - from[0]) * dx + (y - from[1]) * dy) / length).clamp(0.0, 1.0);
-                let distance = (from[0] + dx * along - x).hypot(from[1] + dy * along - y);
+                let distance = (from[0] + dx * along - x).powi(2) + (from[1] + dy * along - y).powi(2);
                 if distance < nearest {
                     nearest = distance;
                     self.held = Some(i);
@@ -444,14 +495,21 @@ impl Thread {
     }
 
     fn strike(&mut self, at: usize, speed: f32) {
-        for (i, velocity) in self.velocity.iter_mut().enumerate() {
-            let near = (1.0 - at.abs_diff(i) as f32 / (FINGER * 2) as f32).max(0.0);
-            velocity[1] += speed * near * near;
-            self.sinking[i] += speed * 0.7 * near * near;
+        // The quadratic impulse is exactly zero outside this interval.
+        const RADIUS: usize = FINGER * 2;
+        for i in at.saturating_sub(RADIUS - 1)..at.saturating_add(RADIUS).min(POINTS) {
+            let near = 1.0 - at.abs_diff(i) as f32 / RADIUS as f32;
+            let impulse = speed * self.matter.mobility * self.matter.response(i) * near * near;
+            self.velocity[i][1] += impulse;
+            self.sinking[i] += impulse * 0.7;
         }
     }
 
     fn weave(&mut self) {
+        self.surface[..4].copy_from_slice(&self.matter.finish);
+        // Keep the reflection on the same part of the thread after release.
+        self.surface[4] = self.hand[1];
+        self.surface[5] = self.pinch * (0.32 + 0.42 * self.hand[2] / self.matter.slip + 0.26 * (self.hand[3] / 4.0).min(1.0));
         for i in 0..SEGMENTS {
             // Seen in perspective: what comes closer grows, and moves away from the centre.
             let closer = |i: usize| EYE / (EYE - self.depth[i].clamp(-0.6, 0.6));
@@ -459,9 +517,13 @@ impl Thread {
             self.segments[i] = [x0 * near, y0 * near, x1 * next, y1 * next];
             let [vx, vy] = self.velocity[i];
             // Under the finger it gives way, and the thickness it loses there gathers on both sides.
-            let far = (x0.midpoint(x1) - self.pinched[0]).hypot(y0.midpoint(y1) - self.pinched[1]) / 0.022;
-            let dent = self.pinch * (0.14 * (-(far - 2.0).powi(2)).exp() - 0.26 * (-far * far).exp());
-            self.swell[i] = [((1.0 + vx.hypot(vy) * 0.25) * near.powi(4)).clamp(0.6, 2.4) * (1.0 + dent), self.depth[i]];
+            let dent = if self.pinch > 0.0001 {
+                let far = (x0.midpoint(x1) - self.pinched[0]).hypot(y0.midpoint(y1) - self.pinched[1]) / 0.022;
+                self.pinch * (0.14 * (-(far - 2.0).powi(2)).exp() - 0.26 * (-far * far).exp())
+            } else {
+                0.0
+            };
+            self.swell[i] = [self.matter.gauge * ((1.0 + (vx * vx + vy * vy).sqrt() * 0.25) * near.powi(4)).clamp(0.6, 2.4) * (1.0 + dent), self.depth[i]];
         }
     }
 }
@@ -477,6 +539,11 @@ pub extern "C" fn segments() -> *const f32 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn surface() -> *const f32 {
+    THREAD.with_borrow(|thread| thread.surface.as_ptr())
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn swell() -> *const f32 {
     THREAD.with_borrow(|thread| thread.swell.as_ptr().cast())
 }
@@ -485,10 +552,16 @@ pub extern "C" fn swell() -> *const f32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn shape(shape: u32, aspect: f32, horizon: f32, shift: f32, still: bool) {
     THREAD.with_borrow_mut(|thread| {
+        thread.origin = thread.matter;
         thread.shape = shape;
         thread.shift = shift;
         thread.age = if still { 99.0 } else { 0.0 };
         thread.held = None;
+        thread.pointer = [99.0; 2];
+        thread.pace = 0.0;
+        thread.pause = 0.0;
+        thread.hand = [0.0; 4];
+        thread.pinch = 0.0;
         thread.aim(aspect, horizon);
         if still {
             thread.position = thread.target;
@@ -504,23 +577,31 @@ pub extern "C" fn shape(shape: u32, aspect: f32, horizon: f32, shift: f32, still
 
 /// Moves the thread by `dt` seconds. Returns 0, or 1 + the point that the pointer has just plucked.
 #[unsafe(no_mangle)]
-pub extern "C" fn step(dt: f32, aspect: f32, horizon: f32, x: f32, y: f32, down: bool) -> usize {
+pub extern "C" fn step(dt: f32, aspect: f32, horizon: f32, x: f32, y: f32, down: bool, muted: bool) -> usize {
     THREAD.with_borrow_mut(|thread| {
         thread.time += dt;
+        if thread.age < 1.4 {
+            thread.matter = thread.origin.towards(matter(thread.shape), thread.age + dt);
+        }
         thread.age += dt;
         thread.pause -= dt;
         thread.rest += dt;
-        let before = thread.target;
-        thread.aim(aspect, horizon);
-        for (i, drift) in thread.drift.iter_mut().enumerate() {
-            let ([x, y], [from_x, from_y]) = (thread.target[i], before[i]);
-            let now = [(x - from_x) / dt.max(1e-3), (y - from_y) / dt.max(1e-3)];
-            // Inertia: the wave carries the thread, so left alone the thread is the wave, and silent.
-            if thread.shape == 1 {
-                thread.velocity[i][0] += now[0] - drift[0];
-                thread.velocity[i][1] += now[1] - drift[1];
+        // shape() already draws the target. Only three scenes move without input.
+        if matches!(thread.shape, 0 | 1 | WORK) || thread.viewport != [aspect.to_bits(), horizon.to_bits()] {
+            let before = thread.target;
+            thread.aim(aspect, horizon);
+            for (i, drift) in thread.drift.iter_mut().enumerate() {
+                let ([x, y], [from_x, from_y]) = (thread.target[i], before[i]);
+                let now = [(x - from_x) / dt.max(1e-3), (y - from_y) / dt.max(1e-3)];
+                // Inertia: the wave carries the thread, so left alone the thread is the wave, and silent.
+                if thread.shape == 1 {
+                    thread.velocity[i][0] += now[0] - drift[0];
+                    thread.velocity[i][1] += now[1] - drift[1];
+                }
+                *drift = now;
             }
-            *drift = now;
+        } else {
+            thread.drift = [[0.0; 2]; POINTS];
         }
         let plucked = thread.touch([x, y], down, dt);
         let holds = thread.held.is_some();
@@ -534,7 +615,9 @@ pub extern "C" fn step(dt: f32, aspect: f32, horizon: f32, x: f32, y: f32, down:
             thread.advance();
         }
         thread.weave();
-        thread.listen(aspect);
+        if !muted {
+            thread.listen(aspect);
+        }
         plucked.map_or(0, |point| point + 1)
     })
 }
@@ -604,74 +687,87 @@ fn noise(state: &mut u32) -> f32 {
     *state as f32 / u32::MAX as f32 * 2.0 - 1.0
 }
 
-/// A piano with felt between hammer and strings. Every key has two strings a hair apart, partials slightly sharper than
-/// whole multiples because real wire is stiff, and a sound that falls quickly at first and then lingers. `force`, from 0 to 1,
-/// packs the felt: a harder blow is also a brighter one.
+/// A short pluck inspired by the tanpura. The bridge brings out successive
+/// partials after the attack. Keep the high ones brief and the fundamental steady.
 #[unsafe(no_mangle)]
-pub extern "C" fn piano(frequency: f32, force: f32) -> *const f32 {
+pub extern "C" fn tanpura(frequency: f32, force: f32) -> *const f32 {
+    string_tone(frequency, force, 1.0 / 5.5, 900.0, 0.89, 0.0, 0.012)
+}
+
+/// A snapshot of the material at release, including a partially completed morph.
+/// Position selects the modes. A quick release excites the upper modes, while a
+/// deep pull stores energy even if the player pauses before letting go.
+#[unsafe(no_mangle)]
+pub extern "C" fn pluck(frequency: f32, place: f32, speed: f32, pull: f32) -> *const f32 {
+    let material = THREAD.with_borrow(|thread| thread.matter);
+    let place = place.clamp(0.0, 1.0);
+    let speed = speed.clamp(0.0, 1.0);
+    let strain = (pull / material.slip).clamp(0.0, 1.0);
+    let response = material.response((place * SEGMENTS as f32).round() as usize);
+    let taut = (material.tension * response / 120_000.0).sqrt();
+    let stiff = material.rigidity / 30_000.0;
+    // Thin flexible sheets lose their upper modes quickly. Stiff bodies return
+    // them at the attack, and the denser side of the glass absorbs more.
+    let cutoff = (160.0 + 470.0 * taut + 1050.0 * stiff) * response.sqrt() / material.gauge;
+    let decay = 0.46 + material.drag * 0.58 + (1.0 - response) * 0.8;
+    let attack = 0.036 - 0.014 * speed - 0.012 * stiff - 0.004 * strain;
+    let spread = material.rigidity / material.tension * 0.0008;
+    string_tone(frequency, 0.65 * speed + 0.35 * strain, 0.09 + 0.82 * place, cutoff, decay, spread, attack)
+}
+
+fn string_tone(frequency: f32, force: f32, place: f32, cutoff: f32, damping: f32, spread: f32, attack: f32) -> *const f32 {
     record(|tone| {
-        for partial in 1..=10 {
+        let force = force.clamp(0.0, 1.0);
+        for partial in 1..=8 {
             let n = partial as f32;
-            // The hammer strikes an eighth of the way along; felt takes away what is high.
-            let level = (n * PI / 8.0).sin().abs() / n * (-n * frequency / (1100.0 + 1500.0 * force)).exp();
-            for detune in [0.9998, 1.0002] {
-                let pitch = n * frequency * detune * (1.0 + 0.0003 * (n * n - 1.0)).sqrt();
-                let (sin, cos) = (pitch * TAU / TONE_RATE).sin_cos();
-                let (mut x, mut y) = (1.0_f32, 0.0_f32);
-                let fall = (-(0.7 + 0.45 * n + frequency / 700.0) / TONE_RATE).exp();
-                let (mut quick, quicker) = (1.0_f32, (-6.0 / TONE_RATE).exp());
-                let mut loud = level;
-                for sample in tone.iter_mut() {
-                    *sample += y * loud * (0.55 + 0.45 * quick);
-                    (x, y) = (x * cos - y * sin, x * sin + y * cos);
-                    loud *= fall;
-                    quick *= quicker;
-                }
+            let pitch = n * frequency * (1.0 + spread * (n * n - 1.0)).sqrt();
+            let (sin, cos) = (pitch * TAU / TONE_RATE).sin_cos();
+            let (mut x, mut y) = (1.0_f32, 0.0_f32);
+            // A pluck at the centre cancels the even modes.
+            let level = (n * PI * place).sin() / n.powf(1.65) * (-pitch / (cutoff + 800.0 * force)).exp();
+            let rate = damping + 0.26 * n * n;
+            let decay = (-rate / TONE_RATE).exp();
+            let rise = (-1.0 / ((0.016 + 0.14 / n) * TONE_RATE)).exp();
+            let (mut amplitude, mut transient) = (level, 1.0_f32);
+            let bloom = if partial == 1 { 0.0 } else { (0.82 - 0.36 * force - 750.0 * spread).clamp(0.18, 0.9) };
+            // Stop evaluating partials once their envelope is below -86 dB.
+            for sample in tone.iter_mut().take((10.0 * TONE_RATE / rate) as usize) {
+                *sample += y * amplitude * (1.0 - bloom * transient);
+                (x, y) = (x * cos - y * sin, x * sin + y * cos);
+                amplitude *= decay;
+                transient *= rise;
             }
         }
-        // The soft knock of the key, and an attack without a click.
-        let (mut state, mut soft) = (2_463_534_242, 0.0);
-        for (i, sample) in tone.iter_mut().enumerate().take(4800) {
-            let time = i as f32 / TONE_RATE;
-            soft += (noise(&mut state) - soft) * 0.03;
-            *sample = (*sample + soft * 0.35 * (-time * 60.0).exp()) * (time / 0.006).min(1.0);
+        let ramp = (attack * TONE_RATE) as usize;
+        for (i, sample) in tone.iter_mut().take(ramp).enumerate() {
+            let t = i as f32 / ramp as f32;
+            *sample *= t * t * (3.0 - 2.0 * t);
         }
     })
 }
 
-/// A muted violin that slides from one note to another, as a voice does. The bow arrives slowly, the vibrato later still.
+/// Low bamboo flute. A soft onset, one small slide, then a thinning tone.
+/// Filtered air follows the same envelope as the bore so it never hisses alone.
 #[unsafe(no_mangle)]
-pub extern "C" fn violin(from: f32, to: f32) -> *const f32 {
+pub extern "C" fn bansuri(from: f32, to: f32) -> *const f32 {
     record(|tone| {
-        // The wooden body answers more to some heights than to others; the mute takes the edge off the top.
-        let body = |hz: f32| {
-            let peak = |centre: f32, width: f32| (-((hz - centre) / width).powi(2)).exp();
-            (0.35 + peak(290.0, 90.0) + 0.9 * peak(480.0, 130.0) + 0.6 * peak(1050.0, 350.0)) * (-hz / 1700.0).exp()
-        };
-        let mut levels = [0.0; 14];
-        for (i, level) in levels.iter_mut().enumerate() {
-            let n = (i + 1) as f32;
-            *level = body(n * to) / n;
-        }
-        let (mut phase, mut state, mut breath) = (0.0_f64, 88_172_645, 0.0);
-        for (i, sample) in tone.iter_mut().enumerate() {
+        let (mut phase, mut state, mut air) = (0.0_f64, 88_172_645, 0.0);
+        for (i, sample) in tone.iter_mut().enumerate().take(120_000) {
             let time = i as f32 / TONE_RATE;
-            let slide = ((time - 0.35) / 0.9).clamp(0.0, 1.0);
-            let slide = slide * slide * (3.0 - 2.0 * slide);
-            let vibrato = 0.004 * ((time - 1.1) / 0.8).clamp(0.0, 1.0) * (5.3 * time * TAU).sin();
-            phase = (phase + f64::from(from * (to / from).powf(slide) * (1.0 + vibrato) / TONE_RATE)).fract();
-            // Each harmonic from the two before it, so only one sine is computed for all of them.
+            let smooth = |t: f32| {
+                let t = t.clamp(0.0, 1.0);
+                t * t * (3.0 - 2.0 * t)
+            };
+            let pressure = smooth(time / 0.31) * (1.0 - smooth((time - 0.96) / 1.54));
+            let slide = smooth((time - 0.28) / 0.63);
+            let pitch = (from + (to - from) * slide) * (0.997 + 0.003 * pressure);
+            phase = (phase + f64::from(pitch / TONE_RATE)).fract();
             let (sin, cos) = (phase as f32 * TAU).sin_cos();
-            let (mut before, mut now, mut sum) = (0.0, sin, 0.0);
-            for level in levels {
-                sum += level * now;
-                (before, now) = (now, 2.0 * cos * now - before);
-            }
-            breath += (noise(&mut state) - breath) * 0.12;
-            let bow = (time / 0.55).min(1.0);
-            // One stroke of the bow, not a held note.
-            let lift = (-(time - 1.7).max(0.0) * 2.6).exp();
-            *sample = (sum + breath * 0.02) * bow * bow * (3.0 - 2.0 * bow) * lift;
+            let second = 2.0 * sin * cos;
+            let third = 2.0 * second * cos - sin;
+            air += (noise(&mut state) - air) * 0.085;
+            let bore = sin + pressure * (0.16 * second + 0.065 * third);
+            *sample = pressure * (bore + air * 0.012);
         }
     })
 }
@@ -706,7 +802,9 @@ pub extern "C" fn surround(x: f32, y: f32, z: f32) -> *const f32 {
 pub extern "C" fn room(side: u32) -> *const f32 {
     record(|tone| {
         let (mut state, mut soft) = (362_436_069 + side * 77_777, 0.0);
-        for (i, sample) in tone.iter_mut().enumerate() {
+        let (response, tail) = tone.split_at_mut(TONE_RATE as usize);
+        tail.fill(0.0);
+        for (i, sample) in response.iter_mut().enumerate() {
             let time = i as f32 / TONE_RATE;
             // Walls give back less and less of what is high.
             soft += (noise(&mut state) - soft) * (0.35 * (-time * 1.6).exp() + 0.04);

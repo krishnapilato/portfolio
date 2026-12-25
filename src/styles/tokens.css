@@ -16,12 +16,12 @@
   --slow: cubic-bezier(.45, 0, .2, 1);
 }
 /* A tone sets every colour inside it, so a scene reads correctly whether or not the story is running. The colours are quiet,
-   as if seen through some air. --low is the ground below the horizon; --glass is the pane that bends the line.
+   as if seen through some air. --low is the ground below the horizon.
    --haze is the light in the air, brightest around --sun, which rises from below the horizon to the top of the sky: words
    keep their contrast on every one of them. */
 html, [data-tone="deep"] { --bg: #12142a; --low: #0f1124; --haze: #292b4b; --sun: 135%; --fg: #eceaf3; --muted: #a6a8c2; --line: #2e3050; --accent: #dcae5e; }
 [data-tone="night"] { --bg: #1d223f; --low: #181c35; --haze: #363c62; --sun: 108%; --fg: #eceaf3; --muted: #b3b7cf; --line: #3a4066; --accent: #dcae5e; }
-[data-tone="glass"] { --bg: #36426b; --low: #303b61; --haze: #465480; --sun: 90%; --glass: #ffffff0a; --fg: #f7f7fb; --muted: #d3d8ea; --line: #5a6896; --accent: #f2d7a4; }
+[data-tone="glass"] { --bg: #36426b; --low: #303b61; --haze: #465480; --sun: 90%; --fg: #f7f7fb; --muted: #d3d8ea; --line: #5a6896; --accent: #f2d7a4; }
 [data-tone="dawn"] { --bg: #e4d0ca; --low: #d8c0b9; --haze: #f3e3d9; --sun: 72%; --fg: #1e2038; --muted: #4d455c; --line: #c3a9a1; --accent: #383e7d; }
 [data-tone="morning"] { --bg: #d3dae5; --low: #c4cddb; --haze: #e9eef4; --sun: 40%; --fg: #1e2038; --muted: #434961; --line: #aab5c7; --accent: #383e7d; }
 [data-tone="day"] { --bg: #eff1f5; --low: #e2e5ed; --haze: #fcfcfe; --sun: 5%; --fg: #1e2038; --muted: #4e536b; --line: #cbd0dc; --accent: #383e7d; }

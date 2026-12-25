@@ -1,40 +1,17 @@
 import gsap from "gsap";
+import { camera, entrance, exit, FRAME, OPENING, passageTo, readVar, settle, splitTitles, veil } from "./passages";
+import { Navigation } from "./navigation";
 import Lenis from "lenis";
 import type { Sound } from "./sound";
 import type { Play, Thread } from "./thread";
 import { setupTouch } from "./touch";
 
-const clamp = (value: number, last: number): number => Math.max(0, Math.min(last, value));
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // The system preference decides at first; the Motion button can overrule it.
 let still = reducedMotion.matches;
 // Below this many pixels a scene counts as scrolled to its edge; sub-pixel layouts never reach the exact end.
 const EDGE = 2;
 const SWIPE = 45;
-
-// Titles arrive as plain text and are set here letter by letter, so the page stays light and reads plainly without
-// the script. The heading keeps its whole title as its accessible name; the letters are hidden from assistive tech.
-function splitTitles(stage: HTMLElement): void {
-  stage.querySelectorAll<HTMLElement>("[data-title]").forEach(title => {
-    const text = title.textContent.trim();
-    const visual = document.createElement("span");
-    visual.setAttribute("aria-hidden", "true");
-    text.split(" ").forEach((word, i) => {
-      if (i > 0) visual.append(" ");
-      const mask = document.createElement("span");
-      mask.className = "w";
-      for (const letter of word) {
-        const glyph = document.createElement("span");
-        glyph.className = "c";
-        glyph.textContent = letter;
-        mask.append(glyph);
-      }
-      visual.append(mask);
-    });
-    title.setAttribute("aria-label", text);
-    title.replaceChildren(visual);
-  });
-}
 
 interface Inputs {
   go: (index: number) => void;
@@ -148,96 +125,34 @@ function setupKeys({ go, current, last, busy, scene, scroll }: Inputs): void {
   });
 }
 
-// The motion language, kept quiet and exact. The act steps back as a veil of the next act's light passes over the screen
-// like a slow exposure. Under it the new act settles with a long camera move: its title tracks in from the centre, letter
-// by letter, the question and the reading follow. The thread crosses above the veil and is never cut.
-// Like a lens, the page can hold one distance at a time: what leaves goes out of focus, what arrives comes into it.
-// Besides that blur, on two blocks of words and for a second, only transforms and opacity move.
-gsap.config({ nullTargetWarn: false });
-const readVar = (element: HTMLElement, name: string): string => getComputedStyle(element).getPropertyValue(name).trim();
-const FRAME = ".statement, .reading";
-
-// Every passage moves by the law of the act it leads to, and going back runs it the other way.
-interface Passage {
-  /** The shape of the light that crosses the screen; the same names are in the stylesheet. */
-  way: "rise" | "across" | "bent" | "depth" | "ring";
-  leave: (direction: number) => gsap.TweenVars;
-  arrive: (direction: number) => gsap.TweenVars;
-  ease?: string;
-}
-// Sideways the reading travels further than the title, as what is nearer does from a moving train.
-const travel = (share: number) => (i: number): number => share * innerWidth * (1 + i * .35);
-// Projects stand side by side, on one wall.
-const GALLERY: Passage = { way: "across", leave: d => ({ x: travel(-.4 * d) }), arrive: d => ({ x: travel(.35 * d) }) };
-const PASSAGES: Record<string, Passage> = {
-  // It keeps moving after the push.
-  inertia: { way: "across", leave: d => ({ x: travel(-.25 * d) }), arrive: d => ({ x: travel(.25 * d) }) },
-  // It enters at an angle, and straightens.
-  refraction: { way: "bent", leave: d => ({ x: travel(-.14 * d), skewX: 8 * d }), arrive: d => ({ x: travel(.14 * d), skewX: -10 * d }) },
-  // It rises like the dawn it brings, and sways before it rests.
-  equilibrium: { way: "rise", leave: d => ({ y: -24 * d, scale: .97 }), arrive: d => ({ y: 18 * d, rotation: -1.8 * d }), ease: "elastic.out(1, .4)" },
-  // It is pushed through, into the depth of the screen.
-  work: { way: "depth", leave: d => ({ scale: d > 0 ? 1.3 : .8 }), arrive: d => ({ scale: d > 0 ? .82 : 1.2 }) },
-  // It opens in a circle, like the wave from something struck.
-  contact: { way: "ring", leave: () => ({ scale: .96 }), arrive: () => ({ scale: .965 }), ease: "elastic.out(1, .4)" },
-};
-const OPENING: Passage = { way: "rise", leave: () => ({}), arrive: () => ({ scale: 1.045, y: 18 }) };
-const passageTo = (scene: HTMLElement | undefined): Passage => PASSAGES[scene?.id ?? ""] ?? GALLERY;
-
-function exit(scene: HTMLElement, direction: number, passage: Passage): gsap.core.Timeline {
-  return gsap.timeline()
-    .to(scene.querySelectorAll(FRAME), { ...passage.leave(direction), opacity: 0, duration: .8, ease: "power2.inOut", overwrite: "auto" }, 0)
-    .to(scene.querySelectorAll(".c"), { yPercent: passage.way === "rise" ? -30 * direction : 0, opacity: 0, duration: .55, stagger: { each: .006, from: "center" }, ease: "power2.in" }, 0);
-}
-
-function entrance(scene: HTMLElement): gsap.core.Timeline {
-  const rest = [...scene.querySelectorAll(".reveal")].filter(element => !element.classList.contains("question"));
-  const letters = [...scene.querySelectorAll<HTMLElement>(".c")];
-  const middle = (letters.length - 1) / 2;
-  return gsap.timeline()
-    .fromTo(scene.querySelectorAll(".question"), { y: 10, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, ease: "power2.out" }, .1)
-    // The title tracks in: each letter starts a little further from the centre and settles into its place.
-    .fromTo(letters, { x: i => (i - middle) * 7, yPercent: 35, opacity: 0 }, { x: 0, yPercent: 0, opacity: 1, duration: 1.3, stagger: { each: .012, from: "center" }, ease: "expo.out" }, .2)
-    .fromTo(rest, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 1, stagger: .08, ease: "power3.out" }, .45);
-}
-
-// The long camera move runs on its own, outside the passage: the reader can move on as soon as the words are there.
-function camera(scene: HTMLElement, direction: number, { arrive, ease = "expo.out" }: Passage): void {
-  const rest = { x: 0, y: 0, rotation: 0, skewX: 0, scale: 1 };
-  gsap.fromTo(scene.querySelectorAll(FRAME), { ...rest, opacity: 1, ...arrive(direction) }, { ...rest, duration: 2.4, ease, overwrite: "auto" });
-}
-
-// After a passage the words lose their inline styles; a scene that has left loses everything, camera included.
-const settle = (scene: HTMLElement, all = false): void => {
-  const targets = scene.querySelectorAll(all ? `${FRAME}, .reveal, .c` : ".reveal, .c");
-  if (all) gsap.killTweensOf(targets);
-  gsap.set(targets, { clearProps: "opacity,transform" });
+// Each beat strikes a landmark along the drawing, independent of screen width.
+const BEATS: Record<string, [number, number, number][]> = {
+  atm: [[0, .13, 3], [.09, .38, 3], [.18, .66, 3], [.32, .86, 4]],
+  plico: [[0, .55, -3], [.18, .64, 2]],
+  bookshelf: Array.from({ length: 7 }, (_, i) => [i * .075, .15 + i * .114, 3.8]),
+  bimap: [[0, .5, 4], [.25, .5, -1.6]],
+  cherubini: [[0, .27, 3.5], [.16, .73, 3.5]],
+  earlier: [[0, .24, 4], [.12, .5, -3], [.24, .76, 4]],
+  portfolio: [[0, .3, -2.5], [.1, .5, 3], [.2, .7, -2.5]],
 };
 
-// The veil has the colour of the next act and covers the whole screen at the midpoint, where the acts are exchanged.
-// Up or across it is a long band with feathered edges, moving in the direction of travel; into the depth it is a light that
-// comes and goes; for resonance it is a circle that opens, and closes again on the way back.
-function veil(layer: HTMLElement, incoming: HTMLElement, direction: number, way: Passage["way"]): gsap.core.Timeline {
-  layer.style.setProperty("--veil", readVar(incoming, "--bg"));
-  layer.dataset["way"] = way;
-  const half = .75, start = 41.7, end = -100;
-  const [from, to] = direction > 0 ? [start, end] : [end, start];
-  // The stylesheet parks the veil below the screen with a transform, which GSAP would otherwise add on.
-  const rest = { x: 0, y: 0, xPercent: 0, yPercent: 0, skewX: 0, scale: 1, opacity: 1 };
-  const passage = gsap.timeline({ onComplete: () => {
-    delete layer.dataset["way"];
-    gsap.set(layer, { clearProps: "opacity,transform" });
-  } });
-  if (way === "rise") return passage.fromTo(layer, { ...rest, yPercent: from }, { yPercent: to, duration: half * 2, ease: "power2.inOut" });
-  if (way === "across" || way === "bent") {
-    // The slant stays within the solid part of the band, also on a narrow screen.
-    const skewX = way === "bent" ? -Math.min(12, Math.atan(.16 * innerWidth / innerHeight) * 180 / Math.PI) : 0;
-    return passage.fromTo(layer, { ...rest, skewX, xPercent: from }, { xPercent: to, duration: half * 2, ease: "power2.inOut" });
-  }
-  const opens = way === "ring" ? { scale: 0 } : { opacity: 0 };
-  return direction > 0
-    ? passage.fromTo(layer, { ...rest, ...opens }, { scale: 1, opacity: 1, duration: half, ease: "power2.inOut" }).to(layer, { opacity: 0, duration: half, ease: "power1.inOut" })
-    : passage.fromTo(layer, { ...rest, opacity: 0 }, { opacity: 1, duration: half, ease: "power1.inOut" }).to(layer, { ...opens, duration: half, ease: "power2.inOut" });
+function projectTouch(stage: HTMLElement, current: () => Thread | undefined): () => void {
+  let response: gsap.core.Timeline | undefined;
+  stage.querySelectorAll<HTMLElement>(".project-scene").forEach(scene => {
+    const title = scene.querySelector<HTMLElement>("h3");
+    const play = (): void => {
+      const thread = current();
+      if (!thread || still || stage.dataset["state"] !== "idle" || scene.inert || response?.isActive()) return;
+      const sequence = gsap.timeline();
+      response = sequence;
+      for (const [time, along, speed] of BEATS[scene.id] ?? []) {
+        sequence.call(() => { thread.strike(along, speed); }, [], time);
+      }
+    };
+    title?.addEventListener("pointerenter", play);
+    scene.addEventListener("focusin", play);
+  });
+  return () => { response?.kill(); };
 }
 
 // The thread is an extra: it loads once the page is quiet. Without it the story is complete, so a failure is not an error.
@@ -249,17 +164,23 @@ function setupThread(stage: HTMLElement, play: Play, ready: (thread: Thread) => 
 }
 
 // Sound is off until the reader asks for it, by its own button or by playing the string in the last act.
-function setupSound(stage: HTMLElement, scene: () => string | undefined): { scene: (id: string) => void; pluck: (place: number, soft?: boolean) => void; hand: Play; ask: () => Promise<void> } {
+function setupSound(stage: HTMLElement, scene: () => string | undefined): { scene: (id: string) => void; pluck: (place: number) => void; hand: Play; ask: () => Promise<void> } {
   const button = stage.querySelector<HTMLButtonElement>("[data-sound]");
   let sound: Sound | undefined, on = false;
+  let loading: Promise<Sound> | undefined;
+  let request = 0;
   const turn = async (next: boolean): Promise<void> => {
+    const ticket = ++request;
     on = next;
     button?.setAttribute("aria-pressed", String(on));
     try {
-      sound ??= await (await import("./sound")).startSound();
+      loading ??= import("./sound").then(module => module.startSound());
+      sound = await loading;
+      if (ticket !== request) return;
       sound.on(on);
       if (on) sound.scene(scene() ?? "start");
     } catch {
+      if (ticket !== request) return;
       // No audio on this machine: the button says so, and the story goes on in silence.
       on = false;
       button?.setAttribute("aria-pressed", "false");
@@ -267,28 +188,26 @@ function setupSound(stage: HTMLElement, scene: () => string | undefined): { scen
     }
   };
   button?.addEventListener("click", () => { void turn(!on); });
-  return { scene: id => sound?.scene(id), pluck: (place, soft) => sound?.pluck(place, soft), hand: (gesture, ring) => sound?.hand(gesture, ring), ask: async () => { if (!on) await turn(true); } };
+  return { scene: id => sound?.scene(id), pluck: place => sound?.pluck(place), hand: (gesture, ring) => sound?.hand(gesture, ring), ask: async () => { if (!on) await turn(true); } };
 }
 
 export function startStory(stage: HTMLElement | null): void {
   if (!stage) return;
   const scenes = [...stage.querySelectorAll<HTMLElement>("[data-scene]")];
   // Every link that jumps to a scene: the act index and the list of projects in the fifth act.
-  const links = [...stage.querySelectorAll<HTMLAnchorElement>("[data-go]")];
+  const links = [...stage.querySelectorAll<HTMLAnchorElement>("[data-go], [data-next]")];
   const rail = links.filter(link => link.dataset["act"] !== undefined);
   const next = stage.querySelector<HTMLAnchorElement>("[data-next]");
   const announce = stage.querySelector<HTMLElement>("[data-announce]");
   const curtain = stage.querySelector<HTMLElement>("[data-veil]");
-  const last = scenes.length - 1;
-  const fromHash = (): number => Math.max(0, scenes.findIndex(scene => scene.id === location.hash.slice(1)));
-  let active = fromHash(), heading = active, busy = false;
-  let queued: number | undefined;
+  const nav = new Navigation(scenes.map(scene => scene.id), location.hash);
+  const { last } = nav;
   let timeline: gsap.core.Timeline | undefined;
   let lenis: Lenis | undefined;
   let thread: Thread | undefined;
-  const sound = setupSound(stage, () => scenes[active]?.id);
-  const feel = (x: number, speed: number): void => { if (thread) sound.pluck(thread.touch(x, speed), true); };
-  const current = (): number => queued ?? (busy ? heading : active);
+  const stopResponse = projectTouch(stage, () => thread);
+  const sound = setupSound(stage, () => scenes[nav.active]?.id);
+  const feel = (x: number, speed: number): void => { thread?.touch(x, speed); };
 
   // The Next link names the following chapter; from the last one it leads back to the start.
   const pointNext = (index: number): void => {
@@ -296,7 +215,6 @@ export function startStory(stage: HTMLElement | null): void {
     const end = index === last;
     const target = end ? 0 : index + 1;
     next.href = `#${scenes[target]?.id ?? ""}`;
-    next.dataset["target"] = String(target);
     const label = next.querySelector<HTMLElement>("[data-next-label]");
     const arrow = next.querySelector<HTMLElement>("[data-next-arrow]");
     if (label) label.textContent = end ? "Back to the start" : scenes[target]?.dataset["label"] ?? "";
@@ -306,10 +224,10 @@ export function startStory(stage: HTMLElement | null): void {
     next.querySelector<HTMLElement>("[data-next-kind]")?.toggleAttribute("hidden", end);
   };
 
-  const measure = (): void => { stage.toggleAttribute("data-long", canScroll(scenes[active], 1) || canScroll(scenes[active], -1)); };
+  const measure = (): void => { stage.toggleAttribute("data-long", canScroll(scenes[nav.active], 1) || canScroll(scenes[nav.active], -1)); };
 
-  const show = (index: number, direction = 1): void => {
-    active = index;
+  const show = (direction = 1): void => {
+    const index = nav.reveal();
     scenes.forEach((scene, i) => { scene.inert = i !== index; scene.setAttribute("aria-hidden", String(i !== index)); scene.style.visibility = i === index ? "visible" : "hidden"; });
     const scene = scenes[index];
     // A project scene belongs to the fifth act, so the index keeps that act marked.
@@ -337,35 +255,32 @@ export function startStory(stage: HTMLElement | null): void {
   };
 
   const begin = (target: number, finish: () => void): gsap.core.Timeline => {
-    busy = true;
-    heading = target;
+    nav.begin(target);
     stage.dataset["state"] = "transitioning";
     timeline = gsap.timeline({ onComplete: () => {
       finish();
-      busy = false;
+      const then = nav.finish();
       stage.dataset["state"] = "idle";
-      const then = queued;
-      queued = undefined;
       if (then !== undefined) go(then);
     } });
     return timeline;
   };
 
   const go = (index: number): void => {
-    const target = clamp(index, last);
-    if (busy) {
+    const target = gsap.utils.clamp(0, last, index);
+    if (nav.busy) {
       // Input during a cut is remembered, and the cut hurries so the reader is not kept waiting.
-      queued = target === heading ? undefined : target;
-      if (queued !== undefined) timeline?.timeScale(2.5);
+      if (nav.queue(target)) timeline?.timeScale(2.5);
       return;
     }
     // Nothing before the first act or after the last: the thread says so.
-    if (target === active) { feel(innerWidth / 2, index === target ? .7 : 2.2); return; }
-    const outgoing = scenes[active], incoming = scenes[target];
+    if (target === nav.active) { feel(innerWidth / 2, index === target ? .7 : 2.2); return; }
+    const outgoing = scenes[nav.active], incoming = scenes[target];
     if (!outgoing || !incoming) return;
     const restoreFocus = outgoing.contains(document.activeElement);
-    const direction = target > active ? 1 : -1;
-    const passage = passageTo(scenes[Math.max(active, target)]);
+    const direction = target > nav.active ? 1 : -1;
+    const passage = passageTo(scenes[Math.max(nav.active, target)]);
+    stopResponse();
     thread?.shape(incoming);
     sound.scene(incoming.id);
     const cut = begin(target, () => {
@@ -375,7 +290,7 @@ export function startStory(stage: HTMLElement | null): void {
     // The stage takes the new colour at once: the veil already covers the screen.
     const swap = (): void => {
       stage.style.transition = "none";
-      show(target, direction);
+      show(direction);
       stage.getBoundingClientRect();
       stage.style.transition = "";
       settle(outgoing, true);
@@ -384,10 +299,11 @@ export function startStory(stage: HTMLElement | null): void {
     if (still) {
       // With reduced motion requested the scenes dissolve in place: no movement, no veil.
       cut.to(outgoing.querySelectorAll(FRAME), { opacity: 0, duration: .15, ease: "none" })
-        .call(() => { show(target, direction); gsap.set(outgoing.querySelectorAll(FRAME), { clearProps: "opacity" }); })
+        .call(() => { show(direction); gsap.set(outgoing.querySelectorAll(FRAME), { clearProps: "opacity" }); })
         .fromTo(incoming.querySelectorAll(FRAME), { opacity: 0 }, { opacity: 1, duration: .25, ease: "none", clearProps: "opacity" });
       return;
     }
+    if (outgoing.dataset["act"] === incoming.dataset["act"]) cut.timeScale(passage.pace ?? 1.7);
     cut.add(exit(outgoing, direction, passage), 0);
     // Between two scenes in the same light there is nothing to veil: the words alone travel.
     if (curtain && outgoing.dataset["tone"] !== incoming.dataset["tone"]) cut.add(veil(curtain, incoming, direction, passage.way), .1);
@@ -399,7 +315,7 @@ export function startStory(stage: HTMLElement | null): void {
   const wake = (): void => {
     setupThread(stage, sound.hand, loaded => {
       thread = loaded;
-      const scene = scenes[busy ? heading : active];
+      const scene = scenes[nav.destination];
       if (scene) thread.shape(scene);
       thread.still(still);
     });
@@ -407,22 +323,33 @@ export function startStory(stage: HTMLElement | null): void {
   // The opening is the same wherever the reader comes in, also after a reload: the page fades in (see the stylesheet), the act
   // builds itself over a plain line, and the line takes its shape.
   const open = (): void => {
-    const scene = scenes[active];
+    const scene = scenes[nav.active];
     if (!scene || still) { wake(); return; }
-    begin(active, () => { settle(scene); }).call(() => { camera(scene, 1, OPENING); }, [], .2).add(entrance(scene), .2).call(wake, [], 1.1);
+    begin(nav.active, () => { settle(scene); }).call(() => { camera(scene, 1, OPENING); }, [], .2).add(entrance(scene), .2).call(wake, [], 1.1);
   };
 
   splitTitles(stage);
   // The first light is simply there; only the following ones arrive.
   stage.style.transition = "none";
   stage.dataset["ready"] = "";
-  show(active);
+  show();
   stage.getBoundingClientRect();
   stage.style.transition = "";
   addEventListener("resize", measure);
   void document.fonts.ready.then(measure);
   stage.dataset["state"] = "idle";
-  gsap.ticker.add(time => lenis?.raf(time * 1000));
+  // Lenis needs a clock only while it is interpolating a scroll.
+  let scrollFrame = 0;
+  function advance(time: number): void {
+    lenis?.raf(time);
+    scrollFrame = lenis?.isScrolling === "smooth" ? requestAnimationFrame(advance) : 0;
+  }
+  const scrollClock = (): void => {
+    if (scrollFrame || !lenis) return;
+    lenis.raf(performance.now());
+    scrollFrame = requestAnimationFrame(advance);
+  };
+  addEventListener("wheel", scrollClock, { passive: true, capture: true });
   open();
   const motion = stage.querySelector<HTMLButtonElement>("[data-motion]");
   const move = (next: boolean): void => {
@@ -431,6 +358,7 @@ export function startStory(stage: HTMLElement | null): void {
     motion?.setAttribute("aria-pressed", String(next));
     if (still) {
       // Whatever is on its way arrives now: the passage first, then the slow moves that outlast it.
+      stopResponse();
       timeline?.progress(1);
       gsap.globalTimeline.getChildren().forEach(tween => { tween.progress(1); });
     }
@@ -446,23 +374,21 @@ export function startStory(stage: HTMLElement | null): void {
   setupTouch(stage, () => still, feel);
   // In the list of projects the thread draws the one under the pointer, and goes back to its weight afterwards.
   stage.querySelectorAll<HTMLAnchorElement>(".work-index a").forEach(link => {
-    const leave = (): void => { const scene = scenes[active]; if (!busy && scene) thread?.shape(scene); };
-    const enter = (): void => { if (!busy) thread?.preview(link.hash.slice(1)); };
+    const leave = (): void => { const scene = scenes[nav.active]; if (!nav.busy && scene) thread?.shape(scene); };
+    const enter = (): void => { if (!nav.busy) thread?.preview(link.hash.slice(1)); };
     link.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") enter(); });
     link.addEventListener("pointerleave", leave);
     link.addEventListener("focus", () => { if (link.matches(":focus-visible")) enter(); });
     link.addEventListener("blur", leave);
   });
-  const follow = (link: HTMLAnchorElement, index: () => number): void => { link.addEventListener("click", event => {
+  for (const link of links) link.addEventListener("click", event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    go(index());
-  }); };
-  links.forEach(link => { follow(link, () => Number(link.dataset["go"])); });
-  if (next) follow(next, () => Number(next.dataset["target"]));
-  const inputs: Inputs = { go, current, last, busy: () => busy, scene: () => scenes[active], scroll: pixels => lenis?.scrollTo(lenis.targetScroll + pixels), near: () => stage.hasAttribute("data-near") };
+    go(nav.resolve(link.hash));
+  });
+  const inputs: Inputs = { go, current: () => nav.current, last, busy: () => nav.busy, scene: () => scenes[nav.active], scroll: pixels => { scrollClock(); lenis?.scrollTo(lenis.targetScroll + pixels); }, near: () => stage.hasAttribute("data-near") };
   setupWheel(inputs);
   setupSwipe(inputs);
   setupKeys(inputs);
-  addEventListener("hashchange", () => { go(fromHash()); });
+  addEventListener("hashchange", () => { go(nav.resolve(location.hash)); });
 }

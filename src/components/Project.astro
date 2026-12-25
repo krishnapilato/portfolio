@@ -13,7 +13,7 @@ const { project, index, count, act } = Astro.props;
   <div class="reading">
     <p class="prose reveal">{project.text}</p>
     <p class="outcome reveal">{project.outcome}</p>
-    <p class="stack reveal">{project.stack}</p>
+    <p class="stack reveal">{project.stack.join(", ")}</p>
     {project.links && <p class="project-links reveal">{project.links.map(link => <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>)}</p>}
   </div>
 </section>

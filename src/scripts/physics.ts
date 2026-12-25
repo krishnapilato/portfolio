@@ -6,8 +6,9 @@ interface Physics {
   points: () => number;
   segments: () => number;
   swell: () => number;
+  surface: () => number;
   shape: (shape: number, aspect: number, horizon: number, shift: number, still: boolean) => void;
-  step: (dt: number, aspect: number, horizon: number, x: number, y: number, down: boolean) => number;
+  step: (dt: number, aspect: number, horizon: number, x: number, y: number, down: boolean, muted: boolean) => number;
   strike: (point: number, speed: number) => void;
   /** Every sound is this long, at 48 kHz, and is overwritten by the next one. */
   tone_length: () => number;
@@ -16,8 +17,9 @@ interface Physics {
   voice: () => number;
   waves: () => number;
   pitch: (place: number) => number;
-  piano: (frequency: number, force: number) => number;
-  violin: (from: number, to: number) => number;
+  tanpura: (frequency: number, force: number) => number;
+  pluck: (frequency: number, along: number, speed: number, pull: number) => number;
+  bansuri: (from: number, to: number) => number;
   /** Four gains, one for each corner of a 5.1 system. */
   surround: (x: number, y: number, z: number) => number;
   room: (side: number) => number;

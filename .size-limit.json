@@ -1,7 +1,7 @@
 [
   { "name": "HTML", "path": "dist/*.html", "limit": "5.5 kB" },
   { "name": "CSS", "path": "dist/assets/*.css", "limit": "4.5 kB" },
-  { "name": "JavaScript, first load", "path": ["dist/assets/index*.js", "dist/assets/touch*.js"], "limit": "38 kB" },
+  { "name": "JavaScript, first load", "path": ["dist/assets/index*.js", "dist/assets/touch*.js", "dist/assets/preload-helper*.js"], "limit": "38 kB" },
   { "name": "Thread and sound, after the page is quiet", "path": ["dist/assets/{physics,thread,sound}*.js", "dist/assets/*.wasm"], "limit": "22 kB" },
   { "name": "Three.js, only with a graphics card", "path": "dist/assets/shader*.js", "limit": "185 kB" },
   { "name": "Font", "path": "dist/assets/*.woff2", "limit": "40 kB", "brotli": false }

@@ -1,17 +1,25 @@
 # Six laws of motion
 
-The portfolio of Khova Krishna Pilato, full stack software engineer in Pavia, Italy. One thread, never cut, and it can be played.
+I’m Khova Krishna Pilato, a full stack software engineer in Pavia, Italy. A single thread runs through my portfolio. Pull it, let go and listen.
 
 <p align="center">
   <a href="https://krishnapilato.github.io/portfolio/">
     <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="public/og.jpg">
-      <img src="docs/film.webp" width="960" alt="A short film of the site. A gold thread closes into a ring around the first words and is pulled by the pointer. It becomes a wave, bends at a pane of glass into its colours, lies down as a horizon at dawn, draws one figure for each project, and ends as two strings that move together in full daylight.">
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/poster.webp">
+      <img src="docs/film.webp" width="960" alt="A gold ring bends under the pointer, turns into a wave and splits into colour. The thread draws a transit timeline, a folded page, a row of books and a map pin before returning to the ring.">
     </picture>
   </a>
 </p>
 
-<p align="center"><a href="https://krishnapilato.github.io/portfolio/"><b>Enter the story</b></a><br>The film is silent. On the site, turn on <b>Sound</b> at the bottom right, with headphones if you can.</p>
+<p align="center">
+  <a href="https://krishnapilato.github.io/portfolio/"><b>Play the thread</b></a> ·
+  <a href="https://krishnapilato.github.io/portfolio/#atm">ATM Milano</a> ·
+  <a href="https://krishnapilato.github.io/portfolio/#plico">Plico</a> ·
+  <a href="https://krishnapilato.github.io/portfolio/#bookshelf">Bookshelf</a> ·
+  <a href="https://krishnapilato.github.io/portfolio/#bimap">BiMap</a>
+</p>
+
+The 23-second preview is silent. On the site, touch a project title to set the drawing in motion. Turn on **Sound** and pluck the thread to hear the difference between Plico’s paper and Bookshelf’s wooden spines.
 
 ## The idea
 
@@ -34,15 +42,16 @@ The night of the first act has become day by the last one, a little at a time.
 
 ## The thread is an instrument
 
-Glide along it and it sings like a violin. Pull it and let go, and it rings like a piano until it is still. Where you touch it decides the note, how far you pull bends it, how fast you move brings it closer.
+Slide along the thread to choose a note. Release it to hear a soft pluck inspired by the tanpura. A low bansuri answers in selected chapters. A quicker gesture brings the sound closer and sharpens the attack. Pull sideways and release to hear the note settle back into tune.
 
-There are no recordings. The sound is the movement of the thread itself, so what you hear and what you see begin and end together. The thread also changes matter as the story goes on: slack at zero, a rod of glass in refraction, a rope under load at work, and at the end a string in tune.
+There are no recordings. The simulation determines the harmonics and position of each pluck. The sound fades while the thread settles. The material changes during each transition. In Refraction, a wave slows as it crosses the glass. In Resonance, one string sets the other moving. Each project has its own response too.
 
 ## Details worth looking for
 
 - **The pointer** is a small loop of thread. It stays open until there is something to touch, and then it closes.
 - **Every arrival** is a fade out of the colour of the act, also after a reload, and the page opens where you left it.
 - **Every passage** between two acts moves by the law of the act it leads to, and going back runs it the other way.
+- **Tab to a project link** to see the same gesture. Watch the impulse run along the shelf, lift the corner of a page or bounce the pin on the map.
 - **Every underline** is a string. Cross it with the pointer and it rings.
 - **No sound can stay on.** If a finger slips, a call comes in or the page freezes, the thread falls silent by itself in about half a second, and the melody never goes on for ever.
 - **A wrong address** leads to a page where the same thread writes 404 in a single stroke.
@@ -91,16 +100,20 @@ npm run verify   # every check above; needs "npx playwright install chromium" on
 npx ncu          # is anything out of date?
 ```
 
+TypeScript stays on the 6.0 line while Astro Check and typescript-eslint require it. Check their peer dependencies before upgrading to 7.
+
 The simulation comes already compiled. After a change in `physics/`, run `npm run physics`, which needs [Rust](https://rustup.rs) and picks the right version by itself.
 
 | To change | Look in |
 | --- | --- |
 | The words and the projects | `src/content/profile.ts` |
 | The colours of each act | `src/styles/tokens.css` |
-| The passages between acts | `src/scripts/story.ts` |
+| Scene order and pending navigation | `src/scripts/navigation.ts` |
+| Input, scrolling and scene changes | `src/scripts/story.ts` |
+| The passages between acts | `src/scripts/passages.ts` |
 | How the thread moves and sounds | `physics/src/lib.rs` |
 | What the pointer and the links do | `src/scripts/touch.ts` |
-| The film on this page | `docs/film.webp` |
+| The film and still cover on this page | `docs/film.webp`, `docs/poster.webp` |
 
 ## Rights
 

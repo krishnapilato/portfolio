@@ -12,6 +12,14 @@ The first idea was dust floating in light. It would have been pretty, and it sai
 
 *Cost:* everything depends on that one object, so it had to be good enough to look at for five minutes.
 
+### A gesture for each project
+
+Touch a project title and the drawing responds. A pulse runs through the twenty arches of ATM and lands on the final two. The corner of Plico folds back. The books on the shelf move one after another. Each gesture applies a short sequence of forces to the same thread the reader can pull. The timing of the words follows the material too. Paper turns slowly, wood settles quickly and BiMap springs into place.
+
+The drawings come to rest after seven seconds of simulation without input. The weight gets twelve seconds to travel. The opening ring and the travelling wave keep moving at a lower frame rate. A hidden tab suspends the simulation.
+
+*Cost:* the points where the forces land depend on the length of each drawing. A new drawing needs a new gesture.
+
 ### Laws of motion, instead of a biography
 
 A timeline of jobs says where someone has been. A law of motion says how they move. It also keeps a line: the page tells how a person thinks, and leaves private life private.
@@ -38,9 +46,9 @@ Instead, the page arrives. It fades in out of the colour of its act, whichever a
 
 ### The sound is the thread
 
-The thread is not decorated with sound: its shape is turned into sound, many times a second. That is why the note swells when the thread swings and ends when it stops.
+The Disciple (2020) inspired the pauses in the original music. Each chapter plays its phrase once and leaves room to read. A short pluck inspired by the tanpura carries the melody between 165 and 330 Hz. A low bansuri answers in Zero, Refraction and Resonance. Both timbres are synthesized in Rust.
 
-The instruments are a felt piano and a muted violin in a small, dry room. Long echoes and held drones were removed. They sounded solemn, and this should feel like somebody practising next door: while you read, the piano tries the melody again, each time one note further.
+Sliding chooses a note in silence. On release the simulation uses the current material, tension, position, speed and displacement to shape the attack and decay. Pulling sideways can raise the attack by up to 25 cents. It returns toward the selected note in a fraction of a second. The remaining vibration can bend it by up to seven cents.
 
 *Cost:* it does not sound like a recording. It sounds like something you are touching.
 
@@ -68,7 +76,7 @@ Motion, sound, graphics card, JavaScript: each can be missing and the story is s
 
 ### Rust for one thing only
 
-The movement and the sound of the thread come from the same small simulation, so they cannot drift apart. That needs thousands of calculations for every frame, without a pause. It is the only part that is not ordinary web code.
+The movement and the sound of the thread come from the same small simulation, so they cannot drift apart. Each frame needs thousands of calculations. It is the only part that is not ordinary web code.
 
 *Cost:* a second language in a small project. It is kept in one file, and the site can be built without it.
 

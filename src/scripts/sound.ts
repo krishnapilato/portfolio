@@ -1,37 +1,33 @@
 import { loadPhysics } from "./physics";
-import { SHAPES, type Play, type Ring } from "./thread";
+import { SHAPES, type Gesture, type Play, type Ring } from "./thread";
 
 export interface Sound {
   on: (on: boolean) => void;
   /** Lets the law of the new act be heard. */
   scene: (id: string) => void;
-  /** The next note of the melody, at a place between 0 and 1 across the page; a gesture away from the thread is softer. */
-  pluck: (place: number, soft?: boolean) => void;
+  /** Play the next note at a place between 0 and 1 across the page. */
+  pluck: (place: number) => void;
   /** The hand and the thread itself, at every frame. */
   hand: Play;
 }
 
-// Two instruments that made the same journey as the story, in opposite directions: the piano was born in Italy, and the
-// violin left Europe to become a voice of South Indian music. The piano is what the reader does; the violin is what answers.
-// One melody runs through the acts like the thread. Each act adds a note, and only the last one hears it whole. Its scale,
-// five notes, belongs to both traditions, and each note is a whole-number part of the string.
-const [A3, E4, F4, A4, B4, C5] = [220, 330, 366.67, 440, 495, 550];
-const MELODY = [A3, E4, F4, B4, C5, A4];
-// Projects climb the same scale, one step each.
-const STEPS = [247.5, 275, E4, F4, A4, B4, C5];
-const VOLUME = .95;
-// When each note comes, in beats: a walking step, with some notes a little early.
-const STEP = [0, 1, 1.5, 2.5, 3, 4];
-const BEAT = .46;
-// Seconds between the phrases that keep an act company once it has been heard.
-const BREATH = 6;
+// The Disciple (2020) inspired the space between phrases. One original phrase per
+// chapter, then silence until the reader plays or moves on.
+const ROOT = 165;
+const FIFTH = ROOT * 1.5;
+const OCTAVE = ROOT * 2;
+const MELODY = [ROOT, FIFTH, ROOT * 5 / 3, ROOT * 9 / 8, ROOT * 5 / 4, OCTAVE];
+const STEPS = [ROOT * 9 / 8, ROOT * 5 / 4, FIFTH, ROOT * 5 / 3, OCTAVE, FIFTH, ROOT];
+const VOLUME = .78;
+// Seconds from the first attack. Leave a breath between the two halves.
+const STEP = [0, .92, 1.58, 2.95, 3.78, 4.96];
 const RATE = 48_000;
 // The thread is heard from this much movement on; below it, it only breathes.
 const FLOOR = .004;
 const LOUD = 3;
 // However far it swings, it never drowns the instruments. This is settled by the widest swing after each release, so that
 // from there on sound and movement fade in the same proportion.
-const CEILING = .35;
+const CEILING = .14;
 // The corners of a 5.1 system among its six channels: front left, front right, back left, back right.
 const CORNERS = [0, 1, 4, 5];
 
@@ -48,17 +44,19 @@ export async function startSound(): Promise<Sound> {
   const context = new AudioContext({ sampleRate: RATE });
   const physics = await loadPhysics();
   const length = physics.tone_length();
-  const copy = (pointer: number): Float32Array<ArrayBuffer> => new Float32Array(physics.memory.buffer, pointer, length).slice();
+  const samples = (pointer: number): Float32Array => new Float32Array(physics.memory.buffer, pointer, length);
   const master = new GainNode(context, { gain: 0 });
   master.connect(context.destination);
   // With 5.1 speakers or more, or a system that offers them virtually to headphones, the sound surrounds the
   // listener for real. Otherwise two channels carry it, shaped as the two ears would hear it.
   const surround = context.destination.maxChannelCount >= CORNERS.length + 2;
   if (surround) context.destination.channelCount = CORNERS.length + 2;
-  const room = new GainNode(context, { gain: .3 });
+  // The studio response decays by 65 dB in one second. Compensate for the shorter
+  // buffer in the convolver's RMS normalization to preserve the wet/dry balance.
+  const room = new GainNode(context, { gain: .17 * Math.sqrt(length / RATE) });
   const wall = (sides: [number, number]): ConvolverNode => {
-    const buffer = new AudioBuffer({ length, numberOfChannels: 2, sampleRate: RATE });
-    sides.forEach((side, channel) => { buffer.copyToChannel(copy(physics.room(side)), channel); });
+    const buffer = new AudioBuffer({ length: RATE, numberOfChannels: 2, sampleRate: RATE });
+    sides.forEach((side, channel) => { buffer.getChannelData(channel).set(samples(physics.room(side)).subarray(0, RATE)); });
     const convolver = new ConvolverNode(context, { buffer });
     room.connect(convolver);
     return convolver;
@@ -74,11 +72,17 @@ export async function startSound(): Promise<Sound> {
   }
 
   const notes = new Map<string, AudioBuffer>();
+  const renderTone = (pointer: number): AudioBuffer => {
+    const buffer = new AudioBuffer({ length, sampleRate: RATE });
+    buffer.getChannelData(0).set(samples(pointer));
+    return buffer;
+  };
   const note = (name: string, render: () => number): AudioBuffer => {
     const known = notes.get(name);
     if (known) return known;
-    const buffer = new AudioBuffer({ length, sampleRate: RATE });
-    buffer.copyToChannel(copy(render()), 0);
+    const buffer = renderTone(render());
+    // Four seconds of mono PCM per entry. Keep the cache under 24 MiB.
+    if (notes.size >= 32) notes.delete(notes.keys().next().value ?? "");
     notes.set(name, buffer);
     return buffer;
   };
@@ -105,76 +109,84 @@ export async function startSound(): Promise<Sound> {
       },
     };
   };
-  const speakers = (x: number, y: number, near: number): Place => {
-    const gains = (x: number, y: number, near: number): number[] => [...new Float32Array(physics.memory.buffer, physics.surround(x * 1.6, y, near - 1.4), CORNERS.length)];
+  // surround() overwrites a fixed four-float buffer. Consume it before moving the next source.
+  const gains = surround ? new Float32Array(physics.memory.buffer, physics.surround(0, 0, -1), CORNERS.length) : undefined;
+  const at = (x: number, y = 0, near = 0): Place => {
+    if (!gains) return ears(x, y, near);
+    physics.surround(x * 1.6, y, near - 1.4);
     const input = new GainNode(context, { channelCount: 1, channelCountMode: "explicit" });
     const output = new ChannelMergerNode(context, { numberOfInputs: CORNERS.length + 2 });
-    const corners = gains(x, y, near).map((gain, i) => {
-      const corner = new GainNode(context, { gain });
-      input.connect(corner).connect(output, 0, CORNERS[i]);
+    const corners = CORNERS.map((channel, i) => {
+      const corner = new GainNode(context, { gain: gains[i] ?? 0 });
+      input.connect(corner).connect(output, 0, channel);
       return corner;
     });
-    return { input, output, move: (x, y, near) => { gains(x, y, near).forEach((gain, i) => { const corner = corners[i]; if (corner) glide(corner.gain, gain, .05); }); } };
+    return { input, output, move: (x, y, near) => {
+      physics.surround(x * 1.6, y, near - 1.4);
+      corners.forEach((corner, i) => { glide(corner.gain, gains[i] ?? 0, .05); });
+    } };
   };
-  // Every sound has a place in front of the listener: left or right, high or low, near or far.
-  const at = (x: number, y = 0, near = 0): Place => (surround ? speakers : ears)(x, y, near);
-  const play = (buffer: AudioBuffer, gain: number, place: Place, delay: number, output: AudioNode, touch = false): void => {
+  const play = (buffer: AudioBuffer, gain: number, place: Place, delay: number, output: AudioNode, bend = 0): void => {
     const source = new AudioBufferSourceNode(context, { buffer }), level = new GainNode(context, { gain });
     source.connect(level).connect(place.input);
     place.output.connect(output);
-    source.start(context.currentTime + delay);
-    // Only the felt as it touches the string: what follows is the thread's own.
-    if (touch) level.gain.setTargetAtTime(0, context.currentTime + delay + .03, .07);
+    const start = context.currentTime + delay;
+    if (bend) {
+      source.detune.setValueAtTime(bend, start);
+      source.detune.setTargetAtTime(0, start, .105);
+    }
+    source.start(start);
   };
   const enter = (output: GainNode): void => { output.connect(master); output.connect(room); };
   const hand = new GainNode(context);
   enter(hand);
-  const piano = (frequency: number, gain: number, pan = -.25, delay = 0, output = phrase): void => { play(note(`p${frequency}`, () => physics.piano(frequency, .25)), gain, at(pan), delay, output); };
-  const violin = (from: number, to: number, gain: number, pan = .35, delay = 0, output = phrase): void => { play(note(`v${from}-${to}`, () => physics.violin(from, to)), gain, at(pan), delay, output); };
+  const tanpura = (frequency: number, gain: number, pan = -.25, delay = 0, output = phrase): void => { play(note(`t${frequency}`, () => physics.tanpura(frequency, .25)), gain, at(pan), delay, output); };
+  const bansuri = (from: number, to: number, gain: number, pan = .35, delay = 0, output = phrase): void => { play(note(`b${from}-${to}`, () => physics.bansuri(from, to)), gain, at(pan), delay, output); };
 
-  // The bow. A bowed string moves as a sawtooth (Helmholtz, 1863), so that is what the oscillator does; three resonances
-  // are the wooden body, and the lowpass is the mute, which opens as the hand presses.
-  const bow = new OscillatorNode(context, { type: "sawtooth", frequency: A3 });
-  const vibrato = new OscillatorNode(context, { frequency: 5.3 });
-  vibrato.connect(new GainNode(context, { gain: 4 })).connect(bow.detune);
-  const mute = new BiquadFilterNode(context, { type: "lowpass", frequency: 700, Q: .3 });
-  const arm = new GainNode(context, { gain: 0 });
-  const from = at(0);
-  [290, 480, 1050].reduce<AudioNode>((node, frequency) => node.connect(new BiquadFilterNode(context, { type: "peaking", frequency, Q: 1.6, gain: 5 })), bow).connect(mute).connect(arm).connect(from.input);
-  from.output.connect(hand);
-  bow.start();
-  vibrato.start();
-
-  // The voice of the thread. Its shape is a sum of waves, and each wave is one harmonic of the note: it sounds exactly as much
-  // as it moves, for as long as it moves, higher while it is stretched, and from where it is. Nothing here has a duration.
+  // Sliding selects a stop silently. Only the release excites the string, so slow
+  // drags cannot turn into a continuous pitch sweep.
   const strain = new ConstantSourceNode(context, { offset: 0 });
   strain.start();
-  const wood = new BiquadFilterNode(context, { type: "lowpass", frequency: 2600, Q: .3 }), where = at(0);
+  const wood = new BiquadFilterNode(context, { type: "lowpass", frequency: 1100, Q: .3 }), where = at(0);
   wood.connect(where.input);
   where.output.connect(hand);
   const harmonics = Array.from({ length: physics.waves() }, (_, i) => {
-    const wave = new OscillatorNode(context, { frequency: A3 * (i + 1) }), level = new GainNode(context, { gain: 0 });
+    const wave = new OscillatorNode(context, { frequency: ROOT * (i + 1) }), level = new GainNode(context, { gain: 0 });
     strain.connect(wave.detune);
     wave.connect(level).connect(wood);
     wave.start();
-    return { wave, level, weight: LOUD * (i + 1) ** -.6, now: 0 };
+    return { wave, level, weight: LOUD * (i + 1) ** -1.65, now: 0 };
   });
-  let spread = 0, widest = 0, moved = -Infinity;
+  let bend = 0, spread = 0, widest = 0, struckAt = -Infinity;
   const tune = (frequency: number): void => {
+    struckAt = context.currentTime;
+    widest = 0;
     // In something rigid the high harmonics run a little ahead.
-    harmonics.forEach(({ wave }, i) => { glide(wave.frequency, frequency * (i + 1) * Math.sqrt(1 + spread * (i + 1) ** 2), .003); });
+    harmonics.forEach(({ wave }, i) => { glide(wave.frequency, frequency * (i + 1) * Math.sqrt(1 + spread * ((i + 1) ** 2 - 1)), .003); });
   };
+  const levels = new Float32Array(harmonics.length);
   const follow = (ring: Ring | undefined): void => {
-    if (ring) {
-      moved = performance.now();
-      ({ spread } = ring);
-      glide(strain.offset, 1200 * Math.log2(ring.stretch), .012);
-      where.move(ring.x, ring.y, ring.near * 2);
+    if (ring) spread = ring.spread;
+    const age = context.currentTime - struckAt;
+    if (!ring || age > 1.6) {
+      struckAt = -Infinity;
+      if (!widest) return;
+      ring = undefined;
     }
-    const levels = harmonics.map(({ weight }, i) => Math.max((ring?.waves[i] ?? 0) - FLOOR, 0) * weight);
-    const total = Math.hypot(...levels);
+    let energy = 0;
+    for (const [i, harmonic] of harmonics.entries()) {
+      const level = Math.max((ring?.waves[i] ?? 0) - FLOOR, 0) * harmonic.weight;
+      levels[i] = level;
+      energy += level * level;
+    }
+    if (!energy && !widest) return;
+    if (ring && energy) {
+      glide(strain.offset, Math.max(bend * Math.exp(-age / .105), Math.min(7, 1200 * Math.log2(ring.stretch))), .012);
+      where.move(ring.x * .7, ring.y * .6, ring.near);
+    }
+    const total = Math.sqrt(energy);
     widest = total > 0 ? Math.max(widest, total) : 0;
-    const ease = 1 / (1 + widest / CEILING);
+    const ease = Math.exp(-age * 2.4) / (1 + widest / CEILING);
     harmonics.forEach((harmonic, i) => {
       const next = (levels[i] ?? 0) * ease;
       if (next <= 0 && harmonic.now <= 0) return;
@@ -183,99 +195,64 @@ export async function startSound(): Promise<Sound> {
     });
   };
 
-  // What each law sounds like once its notes have been played; `end` is the moment of the last one.
-  const LAWS: Record<string, (end: number) => void> = {
-    // Zero: one note, and the same note again: nothing has been added yet.
-    start: end => { violin(A3, A3, .16, .35, end + .5); },
-    // Inertia: nobody plays it any more, and it goes on.
-    inertia: end => { [.24, .17, .11, .07, .04].forEach((gain, i) => { piano(E4, gain, i * .2 - .2, end + BEAT * (i + 1)); }); },
-    // Refraction: one note bends into another without a break, the way a voice moves in Indian music.
-    refraction: end => { violin(E4, F4, .26, .35, end - .2); },
-    // Equilibrium: two violins; the second starts out of tune and corrects itself until they agree.
-    equilibrium: end => { violin(E4, E4, .15, -.4, end); violin(480, B4, .15, .4, end); },
-    // Work: the note that makes the harmony bright, carried from below.
-    work: end => { violin(A3, A3, .2, .35, end - .3); },
-    // Resonance: the melody is whole, it ends where it began, and the other instrument answers.
-    contact: end => { violin(A4, A4, .22, .45, end + .5); violin(C5, C5, .1, -.45, end + .8); },
+  let melody = [ROOT], act = "", wanted = false, turn = 0;
+  let lastPluck = -Infinity;
+  const strike = (pitch: number, { along, force, pull, x, y }: Gesture): boolean => {
+    if (context.currentTime - lastPluck < .18) return false;
+    lastPluck = context.currentTime;
+    phrase.gain.setTargetAtTime(0, context.currentTime, .09);
+    // Keep the chapter phrases cached. Each physical release has its own spectrum.
+    const tone = renderTone(physics.pluck(pitch, along, force, pull));
+    const energy = Math.min(1, Math.hypot(force * .7, pull * 5));
+    // Lateral displacement lengthens the string quadratically. Let the note
+    // settle quickly, always within a quarter of a semitone of its stop.
+    bend = Math.min(25, 600 * pull * pull);
+    tune(pitch);
+    play(tone, .14 + .22 * energy, at(x * .7, y * .6, force * .4), 0, hand, bend);
+    return true;
   };
-
-  let melody = [A3], act = "", wanted = false, holding = false, turn = 0, quiet = 0;
   const apply = (): void => {
     const audible = wanted && !document.hidden;
     if (audible) void context.resume();
+    else follow(undefined);
     master.gain.setTargetAtTime(audible ? VOLUME : 0, context.currentTime, audible ? .2 : .08);
     if (!audible) setTimeout(() => { if (!wanted || document.hidden) void context.suspend(); }, 500);
   };
   document.addEventListener("visibilitychange", apply);
-  // While somebody reads, somebody else practises: the piano tries the melody again and again, each time one note further, and
-  // the violin joins only when it has reached the end. Twice through, and it rests until the reader plays or moves on.
-  let attempt = 0;
-  const rest = (): void => { attempt = 0; quiet = Math.max(quiet, context.currentTime + BREATH); };
-  setInterval(() => {
-    if (!wanted || document.hidden || context.state !== "running" || context.currentTime < quiet) return;
-    const steps = Math.max(melody.length - 1, 1);
-    if (attempt >= 2 * steps) return;
-    const reach = 2 + attempt++ % steps;
-    for (let i = 0; i < reach; i++) piano(melody[i % melody.length] ?? A3, .17, i * .1 - .4, BEAT * (STEP[i] ?? 0));
-    const end = BEAT * (STEP[reach - 1] ?? 0), last = melody.at(-1) ?? A3;
-    if (reach >= melody.length) violin(last, last, .1, .35, end);
-    quiet = context.currentTime + end + BREATH;
-  }, 250);
 
   return {
     on: on => { wanted = on; apply(); },
     scene: id => {
       act = id;
       turn = 0;
-      const place = SHAPES.indexOf(id), acts = MELODY.length;
-      const law = LAWS[id];
-      melody = law ? MELODY.slice(0, place + 1) : [A3, STEPS[place - acts] ?? E4];
+      const place = SHAPES.indexOf(id);
+      melody = place < MELODY.length ? MELODY.slice(0, place + 1) : [ROOT, STEPS[place - MELODY.length] ?? FIFTH];
       if (!wanted) return;
-      phrase.gain.setTargetAtTime(0, context.currentTime, .25);
+      follow(undefined);
+      phrase.gain.setTargetAtTime(0, context.currentTime, .12);
       phrase = new GainNode(context);
       enter(phrase);
-      melody.forEach((frequency, i) => { piano(frequency, .34, i * .1 - .4, .45 + BEAT * (STEP[i] ?? 0)); });
-      const end = .45 + BEAT * (STEP[melody.length - 1] ?? 0);
-      law?.(end);
-      attempt = 0;
-      quiet = context.currentTime + end + BREATH;
+      melody.forEach((frequency, i) => { tanpura(frequency, .27, i * .08 - .2, .38 + (STEP[i] ?? 0)); });
+      const end = .38 + (STEP[melody.length - 1] ?? 0);
+      if (id === "start") bansuri(FIFTH, FIFTH, .085, .2, end + 1.25);
+      if (id === "refraction") bansuri(FIFTH, ROOT * 5 / 3, .075, .2, end + .65);
+      if (id === "contact") bansuri(ROOT, ROOT, .085, .2, end + .9);
     },
-    pluck: (place, soft = false) => {
+    pluck: place => {
       if (!wanted) return;
-      rest();
-      // The reader plays the melody of the act, note after note, whatever they touch.
-      const frequency = melody[turn++ % melody.length] ?? A3;
-      const pan = place * 1.4 - .7;
-      // Where the thread moves, the piano is only the touch; where motion is off, it is the whole note.
-      const touch = performance.now() - moved < 200;
-      tune(frequency);
-      play(note(`p${frequency}`, () => physics.piano(frequency, .25)), soft ? .13 : .5, at(pan), 0, hand, touch);
-      // In the last act the violin answers from the other side, with the same note.
-      if (act === "contact" && !soft) violin(frequency, frequency, .3, -pan, .35, hand);
+      const frequency = melody[turn % melody.length] ?? ROOT;
+      const pan = place - .5;
+      if (!strike(frequency, { along: place, force: .8, pull: .14, x: pan * 2, y: 0 })) return;
+      turn++;
+      if (act === "contact" && turn % melody.length === 0) bansuri(ROOT, ROOT, .07, -pan, .85, hand);
     },
     hand: (gesture, ring) => {
       if (!wanted) return;
-      follow(ring);
-      if (!gesture && !holding) return;
-      holding = Boolean(gesture);
-      rest();
-      // A bow that does not move is silent, whatever it presses.
-      const stroke = gesture?.kind === "bow" ? gesture.force : 0;
-      lend(arm.gain, Math.sqrt(stroke) * .3, stroke > .02 ? .07 : .2);
-      if (!gesture) return;
-      const { kind, pitch, force, x, y } = gesture;
-      from.move(x, y, force * .9);
-      if (kind === "bow") {
-        // From one note to the next the finger slides, as in Indian music, instead of jumping.
-        glide(bow.frequency, pitch, .045);
-        glide(mute.frequency, 700 + force * 1500, .08);
-        return;
+      if (gesture) {
+        const ratio = physics.pitch(gesture.along) / physics.pitch(0);
+        strike(ROOT * (ratio >= 2 ? ratio / 2 : ratio), gesture);
       }
-      const felt = Math.round(force * 3) / 3;
-      const struck = Math.round(pitch);
-      play(note(`h${struck}-${felt}`, () => physics.piano(struck, felt)), .2 + force * .4, at(x, y, force * .9), 0, hand, true);
-      tune(pitch);
-      if (act === "contact") violin(struck, struck, .26, -x, .35, hand);
+      follow(ring);
     },
   };
 }

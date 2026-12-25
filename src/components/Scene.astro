@@ -1,11 +1,11 @@
 ---
 import { projects, profile, type Scene } from "../content/profile";
 import Title from "./Title.astro";
-interface Props { scene: Scene; index: number; position: number; firstProject: number }
+interface Props { scene: Scene; index: number }
 const card = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}khova-krishna-pilato.vcf`;
-const { scene, index, position, firstProject } = Astro.props;
+const { scene, index } = Astro.props;
 ---
-<section class:list={["scene", { opening: index === 0, work: scene.id === "work" }]} id={scene.id} data-scene={scene.id} data-tone={scene.tone} data-act={String(index)} data-label={scene.label} data-position={String(position)} aria-labelledby={`${scene.id}-title`}>
+<section class:list={["scene", { opening: index === 0, work: scene.id === "work" }]} id={scene.id} data-scene={scene.id} data-tone={scene.tone} data-act={String(index)} data-label={scene.label} aria-labelledby={`${scene.id}-title`}>
   <div class="statement">
     <p class="question reveal">{scene.question}</p>
     <Title tag={index === 0 ? "h1" : "h2"} id={`${scene.id}-title`} text={scene.title} />
@@ -13,9 +13,15 @@ const { scene, index, position, firstProject } = Astro.props;
   </div>
   <div class="reading">
     {scene.text.map(text => <p class="prose reveal">{text}</p>)}
-    {index === 0 && <p class="invitation reveal">Six laws of motion, one thread. Scroll, swipe or use the arrow keys, down or sideways. Touch the thread and it answers; with the sound on, it sings.</p>}
+    {index === 0 && <>
+      <div class="shortcuts reveal">
+        <a href="#work" data-go>View projects</a>
+        <a href="#contact" data-go>Contact me</a>
+      </div>
+      <p class="invitation reveal">Scroll, swipe or use the arrow keys. Turn on sound and pluck the thread.</p>
+    </>}
     {scene.id === "work" && <ol class="work-index reveal" aria-label="Selected work">
-      {projects.map((project, i) => <li><a href={`#${project.id}`} data-go={String(firstProject + i)}><span>{project.label}</span> <span class="work-context">{project.context}</span></a></li>)}
+      {projects.map(project => <li><a href={`#${project.id}`} data-go><span>{project.label}</span> <span class="work-context">{project.context}</span></a></li>)}
     </ol>}
     {scene.id === "contact" && <div class="contact-links reveal">
       <button class="play" type="button" data-play>Play the string</button>
