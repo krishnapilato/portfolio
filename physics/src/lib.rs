@@ -260,7 +260,7 @@ struct Matter {
 
 const fn matter(shape: u32) -> Matter {
     // Restore, air drag, wave speed squared, bending stiffness, mobility, release distance, diameter.
-    // Keep 4*tension + 16*rigidity + 8*FRICTION*RATE below 4*RATE² throughout the blend.
+    // Keep 4*tension + 16*rigidity + 8*FRICTION*RATE below 4*RATE² throughout the blend, with 20 000 to spare for the air and the hand.
     let (pull, drag, tension, rigidity, mobility, slip, gauge) = match shape {
         0 => (9.0, 1.85, 23_000.0, 0.0, 0.72, 0.21, 1.06),               // heavy loop
         1 => (7.5, 0.5, 32_000.0, 0.0, 0.83, 0.20, 0.96),                // travelling wave
@@ -385,11 +385,13 @@ impl Thread {
                     // What moves one string moves the other, a little.
                     force += coupling * (offset[POINTS - 1 - i][axis] - offset[i][axis]);
                 }
-                force += grip_force * grip * grip * (self.pointer[axis] - self.position[i][axis]) - grip_drag * grip * before[i][axis];
+                force += grip_force * grip * grip * (self.pointer[axis] - self.position[i][axis]);
                 if axis == 1 {
                     force += WHIRL * self.depth[i] + shiver * grip * grip;
                 }
-                self.velocity[i][axis] += force * response * dt;
+                // The finger brakes what the step has already moved, so it can only calm it. As one more force it took glass,
+                // the stiffest thread, past the limit above: held for a second, it flew apart and never came back.
+                self.velocity[i][axis] = (before[i][axis] + force * response * dt) / (1.0 + grip_drag * grip * response * dt);
             }
         }
         for i in 0..POINTS {

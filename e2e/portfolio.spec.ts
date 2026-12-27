@@ -728,6 +728,26 @@ test("one thread takes the shape of every act and is never cut", async ({ isMobi
   expect(peak(blown.subarray(0, 2400))).toBeLessThan(.1 * peak(blown));
 });
 
+test("a hand can hold the thread for as long as it likes, in every act", async ({ isMobile }) => {
+  test.skip(isMobile, "The simulation does not depend on the device.");
+  const create = await simulation();
+  const aspect = 1.6, horizon = -.74;
+  for (let shape = 0; shape <= 13; shape++) for (const place of [.2, .4, .7]) {
+    const physics = create(), count = physics.points() - 1;
+    const segments = new Float32Array(physics.memory.buffer, physics.segments(), count * 4), hand = new Float32Array(physics.memory.buffer, physics.hand(), 4);
+    physics.shape(shape, aspect, horizon, 0, true);
+    const rest = segments.slice(), at = Math.round(place * count) * 4, x = rest[at] ?? NaN, y = rest[at + 1] ?? NaN;
+    const hold = (seconds: number, down: boolean) => { for (let i = 0; i < seconds * 60; i++) physics.step(1 / 60, aspect, horizon, x, y, down, true); };
+    const off = () => segments.reduce((most, value, i) => Math.max(most, Math.abs(value - (rest[i] ?? NaN))), 0);
+    hold(.1, true);
+    expect(hand[0], `shape ${shape} is caught at ${place}`).toBe(1);
+    hold(4, true);
+    expect(off(), `shape ${shape} held at ${place}`).toBeLessThan(.5);
+    hold(4, false);
+    expect(off(), `shape ${shape} let go at ${place}`).toBeLessThan(.5);
+  }
+});
+
 test("the same impulse travels differently through each material", async ({ isMobile }) => {
   test.skip(isMobile, "The simulation does not depend on the device.");
   const create = await simulation();
