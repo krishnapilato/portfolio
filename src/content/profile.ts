@@ -102,7 +102,7 @@ export const { person: profile, scenes, projects } = content.parse({
       id: "cherubini", label: "Cherubini edition", title: "Find the word you do not know.", context: "Digital humanities, personal project, 2026",
       text: "The technical entries of Francesco Cherubini’s Milanese–Italian dictionary (1839–1856): 2,307 headwords about trades, tools and materials. On paper you must already know the word. Here you describe the thing, and the word comes to you.",
       outcome: "A web edition with nothing to install, and an offline desktop app for Windows.", stack: ["React", "TypeScript", "Vite", "Java", "JavaFX"],
-      links: [{ label: "Source on GitHub", href: "https://github.com/krishnapilato/cherubini-digital-edition" }, { label: "Open the edition", href: "https://krishnapilato.github.io/cherubini-digital-edition/" }],
+      links: [{ label: "Source on GitHub", href: "https://github.com/krishnapilato/cherubini" }, { label: "Open the edition", href: "https://krishnapilato.github.io/cherubini/" }],
     },
     {
       id: "earlier", label: "Earlier systems", title: "Change what people rely on.", context: "SEA Vision, Intesa Sanpaolo, Capgemini, 2022 to 2026",
