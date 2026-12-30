@@ -70,7 +70,7 @@ export const { person: profile, scenes, projects } = content.parse({
     {
       id: "contact", label: "Resonance", tone: "day", title: "Something may answer.",
       question: "Why does one string move when another is played?",
-      text: ["Play one string, and across the room another begins to sound. Nobody touched it. It was only tuned to the same note.", "I’m happily working at ATM, Azienda Trasporti Milanesi, and not looking for a new job. Collaborations and side projects are welcome."],
+      text: ["Play one string, and across the room another begins to sound. Nobody touched it. It was only tuned to the same note.", "I’m happily working at ATM, Azienda Trasporti Milanesi. Collaborations and side projects are welcome."],
       note: "Khova Krishna Pilato, full stack software engineer in Pavia, Italy",
     },
   ],

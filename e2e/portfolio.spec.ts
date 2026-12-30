@@ -444,7 +444,7 @@ test("contact links are safe and include Instagram", async ({ page }) => {
   }
   await expect(page.getByRole("link", { name: "Instagram", exact: true })).toHaveAttribute("href", "https://www.instagram.com/khovakrishnapilato/");
   await expect(page.locator('a[href^="mailto:"]')).toHaveAttribute("href", "mailto:krishnak.pilato@gmail.com");
-  await expect(page.locator("#contact")).toContainText("I’m happily working at ATM, Azienda Trasporti Milanesi, and not looking for a new job.");
+  await expect(page.locator("#contact")).toContainText("I’m happily working at ATM, Azienda Trasporti Milanesi.");
   await expect(page.locator("#contact")).toContainText("Collaborations and side projects are welcome.");
   await expect(page.getByRole("button", { name: "Copy address" })).toHaveCount(0);
 });
