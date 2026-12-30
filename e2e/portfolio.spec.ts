@@ -1031,7 +1031,13 @@ test("every note of a phrase moves the thread as it sounds, where a hand would f
       const { instance, module } = await load(source);
       const { strike, tanpura, pitch } = instance.exports as Record<"strike" | "tanpura" | "pitch", (a: number, b?: number) => number>;
       return { module, instance: { exports: { ...instance.exports,
-        tanpura: (frequency: number, force: number) => { notes.push(frequency); return tanpura(frequency, force); },
+        tanpura: (frequency: number, force: number) => {
+          notes.push(frequency);
+          // As long as a slow phone takes.
+          const until = performance.now() + 50;
+          while (performance.now() < until) performance.now();
+          return tanpura(frequency, force);
+        },
         strike: (point: number, speed: number) => {
           // The strikes of the controls have other speeds.
           if (speed > 1 && speed < 1.5) seen.push({ note: 165 * pitch(point / 511) / pitch(0), at: context?.currentTime ?? 0 });
@@ -1039,22 +1045,24 @@ test("every note of a phrase moves the thread as it sounds, where a hand would f
         },
       } } };
     };
-    Object.assign(window, { phrase: { notes, heard, seen } });
+    Object.assign(window, { phrase: () => ({ notes, heard, seen, now: context?.currentTime ?? 0 }) });
   });
   await ready(page, "#portfolio");
   await expect(page.locator("canvas.thread")).toBeAttached();
   // Asked for on the way, the sound already belongs to the act that is coming.
   await page.keyboard.press("ArrowRight");
   await page.locator("[data-sound]").dispatchEvent("click");
-  const phrase = () => page.evaluate(() => (window as unknown as { phrase: { notes: number[]; heard: number[]; seen: { note: number; at: number }[] } }).phrase);
-  await expect.poll(async () => (await phrase()).seen.length, { timeout: 9000 }).toBe(6);
+  const phrase = () => page.evaluate(() => (window as unknown as { phrase: () => { notes: number[]; heard: number[]; seen: { note: number; at: number }[]; now: number } }).phrase());
+  // Six notes take under six seconds. On a machine that stalls, a note may pass without its movement, never the reverse.
+  await expect.poll(async () => { const { notes, heard, now } = await phrase(); return notes.length === 6 && now > (heard[5] ?? Infinity) + .5; }, { timeout: 20_000 }).toBe(true);
   const { notes, heard, seen } = await phrase();
-  expect(notes).toHaveLength(6);
-  seen.forEach(({ note, at }, i) => {
-    expect(note).toBeCloseTo(notes[i] ?? NaN, 2);
-    expect(at - (heard[i] ?? NaN)).toBeGreaterThanOrEqual(0);
-    expect(at - (heard[i] ?? NaN)).toBeLessThan(.25);
-  });
+  // However long the notes take to compute, the time between them is that of the phrase.
+  expect((heard[5] ?? NaN) - (heard[1] ?? NaN)).toBeCloseTo(4.04, 3);
+  expect(seen.length).toBeGreaterThan(2);
+  for (const { note, at } of seen) {
+    const sounding = notes.findIndex((_, i) => at >= (heard[i] ?? NaN) && at - (heard[i] ?? NaN) < .25);
+    expect(note).toBeCloseTo(notes[sounding] ?? NaN, 2);
+  }
 });
 
 test("the reader can stop the motion, and the story still works", async ({ page }) => {

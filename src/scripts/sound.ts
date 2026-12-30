@@ -125,11 +125,13 @@ export async function startSound(move: Thread["strike"]): Promise<Sound> {
       corners.forEach((corner, i) => { glide(corner.gain, gains[i] ?? 0, .05); });
     } };
   };
-  const play = (buffer: AudioBuffer, gain: number, place: Place, delay: number, output: AudioNode, bend = 0): void => {
+  // Every sound has its moment on the audio clock, or starts at once: a slow phone takes long to compute a phrase, and that must
+  // not move its notes away from each other, or from the thread.
+  const play = (buffer: AudioBuffer, gain: number, place: Place, when: number, output: AudioNode, bend = 0): void => {
     const source = new AudioBufferSourceNode(context, { buffer }), level = new GainNode(context, { gain });
     source.connect(level).connect(place.input);
     place.output.connect(output);
-    const start = context.currentTime + delay;
+    const start = Math.max(context.currentTime, when);
     if (bend) {
       source.detune.setValueAtTime(bend, start);
       source.detune.setTargetAtTime(0, start, .105);
@@ -139,8 +141,8 @@ export async function startSound(move: Thread["strike"]): Promise<Sound> {
   const enter = (output: GainNode): void => { output.connect(master); output.connect(room); };
   const hand = new GainNode(context);
   enter(hand);
-  const tanpura = (frequency: number, gain: number, pan = -.25, delay = 0, output = phrase): void => { play(note(`t${frequency}`, () => physics.tanpura(frequency, .25)), gain, at(pan), delay, output); };
-  const bansuri = (from: number, to: number, gain: number, pan = .35, delay = 0, output = phrase): void => { play(note(`b${from}-${to}`, () => physics.bansuri(from, to)), gain, at(pan), delay, output); };
+  const tanpura = (frequency: number, gain: number, pan = -.25, when = 0, output = phrase): void => { play(note(`t${frequency}`, () => physics.tanpura(frequency, .25)), gain, at(pan), when, output); };
+  const bansuri = (from: number, to: number, gain: number, pan = .35, when = 0, output = phrase): void => { play(note(`b${from}-${to}`, () => physics.bansuri(from, to)), gain, at(pan), when, output); };
 
   // Sliding selects a stop silently. Only the release excites the string, so slow
   // drags cannot turn into a continuous pitch sweep.
@@ -220,7 +222,7 @@ export async function startSound(move: Thread["strike"]): Promise<Sound> {
     tune(pitch);
     play(tone, .14 + .22 * energy, at(x * .7, y * .6, force * .4), 0, hand, bend);
     // The other string has no attack, since nobody plucked it: the flute swells as the movement reaches it.
-    if (act === "contact") bansuri(pitch, pitch, .07, -x / 2, .5);
+    if (act === "contact") bansuri(pitch, pitch, .07, -x / 2, lastPluck + .5);
     return true;
   };
   const apply = (): void => {
@@ -243,13 +245,13 @@ export async function startSound(move: Thread["strike"]): Promise<Sound> {
       follow(undefined);
       hush();
       // By then the thread is close to its shape. Otherwise the wait lets a press on the string silence the phrase before it starts.
-      const first = arriving ? .85 : .38;
-      melody.forEach((place, i) => { tanpura(tuned(place), .27, place - .5, first + (STEP[i] ?? 0)); });
-      begun = context.currentTime + first;
+      const now = context.currentTime;
+      begun = now + (arriving ? .85 : .38);
       due = 0;
+      melody.forEach((place, i) => { tanpura(tuned(place), .27, place - .5, begun + (STEP[i] ?? 0)); });
       // The flute bends its note while the line bends.
-      if (arriving && id === "refraction") bansuri(tuned(.38), tuned(.48), .075, .2);
-      if (id === "contact") bansuri(tuned(.58), tuned(.58), .085, .2, first + (STEP[5] ?? 0) + .5);
+      if (arriving && id === "refraction") bansuri(tuned(.38), tuned(.48), .075, .2, now);
+      if (id === "contact") bansuri(tuned(.58), tuned(.58), .085, .2, begun + (STEP[5] ?? 0) + .5);
     },
     pluck: () => {
       const place = melody[turn % melody.length] ?? .08;
