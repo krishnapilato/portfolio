@@ -49,8 +49,9 @@ export interface Thread {
   shape: (scene: HTMLElement) => void;
   /** Shows the drawing of a project beside the list that names it. */
   preview: (id: string) => void;
-  /** Moves the thread where it passes nearest to this place across the screen; returns that place between 0 and 1. */
-  touch: (x: number, speed: number) => number;
+  /** Moves the thread where it passes nearest to this place across the screen. */
+  touch: (x: number, speed: number) => void;
+  /** Moves the thread at a place between 0 and 1 along its length. */
   strike: (along: number, speed: number) => void;
   still: (still: boolean) => void;
 }
@@ -273,7 +274,6 @@ export async function startThread(stage: HTMLElement, play: Play): Promise<Threa
         if (distance < gap) { gap = distance; nearest = i; }
       }
       if (!frozen) { wake(false); physics.strike(nearest, speed); }
-      return nearest / (points - 1);
     },
     strike: (along, speed) => { if (!frozen) { wake(false); physics.strike(Math.round(along * (points - 1)), speed); } },
     still: still => {

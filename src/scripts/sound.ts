@@ -1,12 +1,12 @@
 import { loadPhysics } from "./physics";
-import { SHAPES, type Gesture, type Play, type Ring } from "./thread";
+import { SHAPES, type Gesture, type Play, type Ring, type Thread } from "./thread";
 
 export interface Sound {
   on: (on: boolean) => void;
-  /** Lets the law of the new act be heard. */
-  scene: (id: string) => void;
-  /** Play the next note at a place between 0 and 1 across the page. */
-  pluck: (place: number) => void;
+  /** Lets the law of an act be heard, while the thread arrives at its shape or once it is there. */
+  scene: (id: string, arriving?: boolean) => void;
+  /** Plays the next note of the act and returns its place along the thread, or 0 when nothing sounds. */
+  pluck: () => number;
   /** The hand and the thread itself, at every frame. */
   hand: Play;
 }
@@ -14,10 +14,9 @@ export interface Sound {
 // The Disciple (2020) inspired the space between phrases. One original phrase per
 // chapter, then silence until the reader plays or moves on.
 const ROOT = 165;
-const FIFTH = ROOT * 1.5;
-const OCTAVE = ROOT * 2;
-const MELODY = [ROOT, FIFTH, ROOT * 5 / 3, ROOT * 9 / 8, ROOT * 5 / 4, OCTAVE];
-const STEPS = [ROOT * 9 / 8, ROOT * 5 / 4, FIFTH, ROOT * 5 / 3, OCTAVE, FIFTH, ROOT];
+// The melody is written as places along the thread, and the thread gives the notes: a hand finds them where they are heard.
+const MELODY = [.08, .38, .48, .18, .28, .58];
+const STEPS = [.18, .28, .38, .48, .58, .38, .08];
 const VOLUME = .78;
 // Seconds from the first attack. Leave a breath between the two halves.
 const STEP = [0, .92, 1.58, 2.95, 3.78, 4.96];
@@ -39,7 +38,7 @@ interface Place {
 }
 
 /** Nothing is recorded: both instruments and the room they play in are computed by the Rust module. */
-export async function startSound(): Promise<Sound> {
+export async function startSound(move: Thread["strike"]): Promise<Sound> {
   // Created before anything is awaited, while the browser still sees the click that asked for sound.
   const context = new AudioContext({ sampleRate: RATE });
   const physics = await loadPhysics();
@@ -195,12 +194,23 @@ export async function startSound(): Promise<Sound> {
     });
   };
 
-  let melody = [ROOT], act = "", wanted = false, turn = 0;
+  // The note that the thread gives at a place, from the root of the melody.
+  const tuned = (place: number): number => ROOT * physics.pitch(place) / physics.pitch(0);
+  // When the phrase began, and which of its notes is due.
+  let begun = 0, due = 0;
+  let melody: number[] = [], act = "", wanted = false, turn = 0;
+  // What the act plays by itself gives way to the hand and to the next act, and so do the movements still to come.
+  const hush = (): void => {
+    due = melody.length;
+    phrase.gain.setTargetAtTime(0, context.currentTime, .1);
+    phrase = new GainNode(context);
+    enter(phrase);
+  };
   let lastPluck = -Infinity;
   const strike = (pitch: number, { along, force, pull, x, y }: Gesture): boolean => {
     if (context.currentTime - lastPluck < .18) return false;
     lastPluck = context.currentTime;
-    phrase.gain.setTargetAtTime(0, context.currentTime, .09);
+    hush();
     // Keep the chapter phrases cached. Each physical release has its own spectrum.
     const tone = renderTone(physics.pluck(pitch, along, force, pull));
     const energy = Math.min(1, Math.hypot(force * .7, pull * 5));
@@ -209,6 +219,8 @@ export async function startSound(): Promise<Sound> {
     bend = Math.min(25, 600 * pull * pull);
     tune(pitch);
     play(tone, .14 + .22 * energy, at(x * .7, y * .6, force * .4), 0, hand, bend);
+    // The other string has no attack, since nobody plucked it: the flute swells as the movement reaches it.
+    if (act === "contact") bansuri(pitch, pitch, .07, -x / 2, .5);
     return true;
   };
   const apply = (): void => {
@@ -222,35 +234,40 @@ export async function startSound(): Promise<Sound> {
 
   return {
     on: on => { wanted = on; apply(); },
-    scene: id => {
+    scene: (id, arriving) => {
       act = id;
       turn = 0;
-      const place = SHAPES.indexOf(id);
-      melody = place < MELODY.length ? MELODY.slice(0, place + 1) : [ROOT, STEPS[place - MELODY.length] ?? FIFTH];
+      const shape = SHAPES.indexOf(id);
+      melody = shape < MELODY.length ? MELODY.slice(0, shape + 1) : [.08, STEPS[shape - MELODY.length] ?? .38];
       if (!wanted) return;
       follow(undefined);
-      phrase.gain.setTargetAtTime(0, context.currentTime, .12);
-      phrase = new GainNode(context);
-      enter(phrase);
-      melody.forEach((frequency, i) => { tanpura(frequency, .27, i * .08 - .2, .38 + (STEP[i] ?? 0)); });
-      const end = .38 + (STEP[melody.length - 1] ?? 0);
-      if (id === "start") bansuri(FIFTH, FIFTH, .085, .2, end + 1.25);
-      if (id === "refraction") bansuri(FIFTH, ROOT * 5 / 3, .075, .2, end + .65);
-      if (id === "contact") bansuri(ROOT, ROOT, .085, .2, end + .9);
+      hush();
+      // By then the thread is close to its shape. Otherwise the wait lets a press on the string silence the phrase before it starts.
+      const first = arriving ? .85 : .38;
+      melody.forEach((place, i) => { tanpura(tuned(place), .27, place - .5, first + (STEP[i] ?? 0)); });
+      begun = context.currentTime + first;
+      due = 0;
+      // The flute bends its note while the line bends.
+      if (arriving && id === "refraction") bansuri(tuned(.38), tuned(.48), .075, .2);
+      if (id === "contact") bansuri(tuned(.58), tuned(.58), .085, .2, first + (STEP[5] ?? 0) + .5);
     },
-    pluck: place => {
-      if (!wanted) return;
-      const frequency = melody[turn % melody.length] ?? ROOT;
-      const pan = place - .5;
-      if (!strike(frequency, { along: place, force: .8, pull: .14, x: pan * 2, y: 0 })) return;
+    pluck: () => {
+      const place = melody[turn % melody.length] ?? .08;
+      if (!wanted || !strike(tuned(place), { along: place, force: .8, pull: .14, x: place * 2 - 1, y: 0 })) return 0;
       turn++;
-      if (act === "contact" && turn % melody.length === 0) bansuri(ROOT, ROOT, .07, -pan, .85, hand);
+      return place;
     },
     hand: (gesture, ring) => {
       if (!wanted) return;
+      // Each note of the phrase moves the thread as it sounds. One missed while the frames were stopped is let go.
+      const late = context.currentTime - begun - (STEP[due] ?? 0);
+      if (due < melody.length && late >= 0) {
+        if (late < .2) move(melody[due] ?? 0, 1.2);
+        due++;
+      }
       if (gesture) {
-        const ratio = physics.pitch(gesture.along) / physics.pitch(0);
-        strike(ROOT * (ratio >= 2 ? ratio / 2 : ratio), gesture);
+        const pitch = tuned(gesture.along);
+        strike(pitch <= ROOT * 2 ? pitch : pitch / 2, gesture);
       }
       follow(ring);
     },

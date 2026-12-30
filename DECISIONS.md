@@ -16,7 +16,7 @@ The first idea was dust floating in light. It would have been pretty, and it sai
 
 Touch a project title and the drawing responds. A pulse runs through the twenty arches of ATM and lands on the final two. The corner of Plico folds back. The books on the shelf move one after another. Each gesture applies a short sequence of forces to the same thread the reader can pull. The words of every project arrive the same way, from the side, so the thread is the only thing that sets one project apart from the next.
 
-The drawings come to rest after seven seconds of simulation without input. The weight gets twelve seconds to travel. The opening ring and the travelling wave keep moving at a lower frame rate. A hidden tab suspends the simulation.
+The drawings come to rest after seven seconds of simulation without input. The weight gets twelve seconds to travel. The opening ring keeps breathing at a lower frame rate, and the wave of Inertia travels at the full rate of the screen. A hidden tab suspends the simulation.
 
 *Cost:* the points where the forces land depend on the length of each drawing. A new drawing needs a new gesture.
 
@@ -46,7 +46,7 @@ Instead, the page arrives. It fades in out of the colour of its act, whichever a
 
 ### The sound is the thread
 
-The Disciple (2020) inspired the pauses in the original music. Each chapter plays its phrase once and leaves room to read. A short pluck inspired by the tanpura carries the melody between 165 and 330 Hz. A low bansuri answers in Zero, Refraction and Resonance. Both timbres are synthesized in Rust.
+The Disciple (2020) inspired the pauses in the original music. Each chapter plays its phrase once and leaves room to read. A short pluck inspired by the tanpura carries the melody between 165 and 330 Hz. The melody is written as places along the thread, not as notes: the thread gives each note and moves as it sounds. A low bansuri joins in Refraction and Resonance. Both timbres are synthesized in Rust.
 
 Sliding chooses a note in silence. On release the simulation uses the current material, tension, position, speed and displacement to shape the attack and decay. Pulling sideways can raise the attack by up to 25 cents. It returns toward the selected note in a fraction of a second. The remaining vibration can bend it by up to seven cents.
 
@@ -54,7 +54,7 @@ Sliding chooses a note in silence. On release the simulation uses the current ma
 
 ### No sound can stay on
 
-A sound that will not stop is the fastest way to lose someone, above all on a phone in a quiet place. So sound is lent, never given. The page renews it many times a second, and if it stops asking, for whatever reason, the thread is silent in about half a second. The melody ends by itself too.
+A sound that will not stop is the fastest way to lose someone, above all on a phone in a quiet place. So sound is lent, never given. The page renews it many times a second, and if it stops asking, for whatever reason, the thread stops ringing in about half a second. Plucked notes and the melody end by themselves.
 
 ### The pointer belongs to the story
 

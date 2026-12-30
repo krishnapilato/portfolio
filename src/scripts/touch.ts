@@ -112,8 +112,9 @@ export function animateThread(step: (dt: number) => void, scene: () => string | 
     const ambient = id === "start" || id === "inertia";
     if (!ambient && age >= (id === "work" ? 12 : 7)) return;
     frame = requestAnimationFrame(run);
-    const quiet = ambient && age >= 6;
-    if (quiet && now - last < (id === "start" ? 64 : 40)) return;
+    // The ring breathes by a tenth of a pixel, so fewer pictures show the same; the wave would visibly jump.
+    const quiet = id === "start" && age >= 6;
+    if (quiet && now - last < 64) return;
     const dt = Math.min(Math.max(0, now - last) / 1000, quiet ? .075 : 1 / 30);
     last = now;
     age += dt;
@@ -138,7 +139,8 @@ export function setupTouch(stage: HTMLElement, still: () => boolean, feel: (x: n
   loop(stage, still);
   // Neither page offers a context menu; text selection is switched off in CSS.
   addEventListener("contextmenu", event => { event.preventDefault(); });
-  stage.querySelectorAll<HTMLElement>("a, button").forEach(control => {
+  // The string in the last act is plucked once, with its note: see story.ts.
+  stage.querySelectorAll<HTMLElement>("a, button:not([data-play])").forEach(control => {
     const reach = (speed: number): void => {
       const { left, width } = control.getBoundingClientRect();
       feel(left + width / 2, speed);

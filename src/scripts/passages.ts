@@ -48,15 +48,15 @@ const PASSAGES: Record<string, Passage> = {
   // It keeps moving after the push.
   inertia: { way: "across", leave: d => ({ x: travel(-.25 * d) }), arrive: d => ({ x: travel(.25 * d) }) },
   // It enters at an angle, and straightens.
-  refraction: { way: "bent", leave: d => ({ x: travel(-.14 * d), skewX: 8 * d }), arrive: d => ({ x: travel(.14 * d), skewX: -10 * d }) },
+  refraction: { way: "bent", leave: d => ({ skewX: 8 * d }), arrive: d => ({ skewX: -10 * d }) },
   // It rises like the dawn it brings, and sways before it rests.
-  equilibrium: { way: "rise", leave: d => ({ y: -24 * d, scale: .97 }), arrive: d => ({ y: 18 * d, rotation: -1.8 * d }), ease: "elastic.out(1, .4)" },
+  equilibrium: { way: "rise", leave: d => ({ y: -24 * d }), arrive: d => ({ y: 18 * d, rotation: -1.8 * d }), ease: "elastic.out(1, .4)" },
   // It is pushed through, into the depth of the screen.
   work: { way: "depth", leave: d => ({ scale: d > 0 ? 1.3 : .8 }), arrive: d => ({ scale: d > 0 ? .82 : 1.2 }) },
   // It opens in a circle, like the wave from something struck.
   contact: { way: "ring", leave: () => ({ scale: .96 }), arrive: () => ({ scale: .965 }), ease: "elastic.out(1, .4)" },
 };
-export const OPENING: Passage = { way: "rise", leave: () => ({}), arrive: () => ({ scale: 1.045, y: 18 }) };
+export const OPENING: Passage = { way: "rise", leave: () => ({}), arrive: () => ({ scale: 1.045 }) };
 export const passageTo = (scene: HTMLElement | undefined): Passage => PASSAGES[scene?.id ?? ""] ?? GALLERY;
 
 export function exit(scene: HTMLElement, direction: number, passage: Passage): gsap.core.Timeline {
@@ -70,10 +70,10 @@ export function entrance(scene: HTMLElement): gsap.core.Timeline {
   const letters = [...scene.querySelectorAll<HTMLElement>(".c")];
   const middle = (letters.length - 1) / 2;
   return gsap.timeline()
-    .fromTo(scene.querySelectorAll(".question"), { y: 10, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, ease: "power2.out" }, .1)
+    .fromTo(scene.querySelectorAll(".question"), { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out" }, .1)
     // The title tracks in: each letter starts a little further from the centre and settles into its place.
-    .fromTo(letters, { x: i => (i - middle) * 7, yPercent: 35, opacity: 0 }, { x: 0, yPercent: 0, opacity: 1, duration: 1.3, stagger: { each: .012, from: "center" }, ease: "expo.out" }, .2)
-    .fromTo(rest, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 1, stagger: .08, ease: "power3.out" }, .45);
+    .fromTo(letters, { x: i => (i - middle) * 7, opacity: 0 }, { x: 0, opacity: 1, duration: 1.3, stagger: { each: .012, from: "center" }, ease: "expo.out" }, .2)
+    .fromTo(rest, { opacity: 0 }, { opacity: 1, duration: 1, stagger: .08, ease: "power3.out" }, .45);
 }
 
 // The long camera move runs on its own, outside the passage: the reader can move on as soon as the words are there.

@@ -29,7 +29,7 @@ h1, h2, h3 { font-weight: 300; font-size: clamp(2.8rem, 5.5vw, 6.5rem); line-hei
 h1 { font-size: clamp(3.6rem, 7.8vw, 9rem); max-width: 9ch; }
 h3, #lost h1 { font-size: clamp(2.5rem, 4.6vw, 5.4rem); }
 /* Tight letter-spacing pulls the edge of a word inside its last letter; the mask gives that space back. */
-/* The letters rise from behind an edge, but come in from the sides uncut. */
+/* The letters leave behind an edge when the dawn lifts them, and cross to the sides uncut. */
 .w { display: inline-block; overflow-y: clip; vertical-align: top; perspective: 40rem; padding: 0 .07em .12em 0; margin: 0 -.07em -.12em 0; }
 /* --near is how close the pointer is, from 0 to 1: the letter swells and takes the colour of the thread, and nothing around it moves. */
 .c { display: inline-block; transform-origin: 50% 100%; backface-visibility: hidden; color: color-mix(in srgb, var(--accent) calc(var(--near, 0) * 100%), var(--fg)); -webkit-text-stroke: calc(var(--near, 0) * .035em) currentColor; transition: color .5s, -webkit-text-stroke-width .5s; }
@@ -38,6 +38,7 @@ h3, #lost h1 { font-size: clamp(2.5rem, 4.6vw, 5.4rem); }
 :is(.opening, #contact) .aside { max-width: 26ch; font-size: clamp(1rem, 1.35vw, 1.3rem); line-height: 1.45; color: var(--fg); text-wrap: balance; }
 .reading { max-width: 42ch; }
 .prose { font-size: clamp(1rem, 1.28vw, 1.25rem); line-height: 1.7; text-wrap: pretty; }
+#refraction .prose:first-child { text-wrap: balance; }
 .prose + .prose { margin-top: 1.5rem; color: var(--muted); }
 .opening .prose:first-child { font-size: clamp(1.4rem, 2.1vw, 2rem); letter-spacing: -.02em; line-height: 1.35; }
 .shortcuts { display: flex; gap: 1.5rem; margin-top: 1rem; color: var(--accent); font-size: .9375rem; font-weight: 550; }
@@ -62,8 +63,8 @@ h3, #lost h1 { font-size: clamp(2.5rem, 4.6vw, 5.4rem); }
 .thread { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .28; transition: opacity .45s; }
 /* It keeps its full strength wherever the composition leaves it room, and says when it can be caught. */
 @media (orientation: portrait), (min-width: 64rem) and (min-height: 43.01rem) { .thread { opacity: 1; } }
-/* Behind a scene that has to scroll it steps back, and the words fade out above the links at the bottom. */
-[data-long] .thread { opacity: .14; }
+/* Behind words that pass over it, it steps back. Where a scene has to scroll, the words fade out above the links at the bottom. */
+[data-over] .thread { opacity: .14; }
 [data-long] .scene { mask-image: linear-gradient(to top, transparent calc(4rem + env(safe-area-inset-bottom)), #000 calc(5rem + env(safe-area-inset-bottom))); }
 [data-near] { cursor: grab; }
 [data-held] { cursor: grabbing; }
@@ -136,8 +137,7 @@ h3, #lost h1 { font-size: clamp(2.5rem, 4.6vw, 5.4rem); }
 .work-index { list-style: none; margin: 2rem 0 0; padding: 0; border-top: 1px solid var(--line); }
 .work-index .strung { border-bottom-color: transparent; }
 .work-index .string { bottom: -10px; stroke: var(--line); }
-.work-index a > span { transition: translate .4s var(--slow); }
-.work-index a:is(:hover, :focus-visible) > span:first-child { translate: .25rem; color: var(--accent); }
+.work-index a:is(:hover, :focus-visible) > span:first-child { color: var(--accent); }
 .work-index a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding-block: .75rem; border-bottom: 1px solid var(--line); text-decoration: none; }
 .work-context { color: var(--muted); font-size: .75rem; align-self: center; }
 .project-links { display: flex; gap: 1.25rem; margin-top: 1rem; font-size: .875rem; }
@@ -159,7 +159,7 @@ html:has([data-ready]), html:has([data-ready]) body { height: 100dvh; overflow: 
 /* Each law also sets the page, and the words leave room for the thread: inside the ring, on both sides of the bend, above the line. */
 @media (orientation: landscape) and (min-width: 64rem) and (min-height: 43.01rem) {
   [data-ready] #start .reading { position: absolute; left: 74%; inset-block: 0 4%; width: 19rem; height: fit-content; margin: auto 0 auto -9.5rem; text-align: center; }
-  [data-ready] #start .prose:first-child { font-size: 1.5rem; }
+  [data-ready] #start .prose:first-child { padding-inline: 1.5rem; font-size: 1.5rem; }
   [data-ready] #start .prose + .prose { font-size: 1rem; }
   [data-ready] #start .shortcuts { justify-content: center; }
   #inertia .statement { order: 2; }
@@ -171,9 +171,12 @@ html:has([data-ready]), html:has([data-ready]) body { height: 100dvh; overflow: 
   [data-ready] #equilibrium { padding-bottom: 20vh; }
   /* The title starts where the reading does, and the weight has the room below it. */
   #work .statement { align-self: start; }
+  [data-ready] #work { padding-bottom: 14vh; }
+  .work-index { margin-top: 1.5rem; }
+  .work-index a { padding-block: .6rem; }
   [data-ready] #contact { padding-bottom: 24vh; }
-  /* The lower part of the screen belongs to the drawing of each project. */
-  [data-ready] .project-scene { padding-bottom: 40vh; }
+  /* The lower part of the screen belongs to the drawing of each project. Longer words may take a little of it before they scroll. */
+  [data-ready] .project-scene { padding-bottom: 31vh; grid-template-rows: minmax(calc(60vh - 2rem), auto); align-content: start; }
 }
 @media (orientation: landscape) and ((max-width: 63.99rem) or (max-height: 43rem)) {
   [data-ready]:has(#start[aria-hidden="false"]) .thread { opacity: .14; }
@@ -181,6 +184,7 @@ html:has([data-ready]), html:has([data-ready]) body { height: 100dvh; overflow: 
 /* Upright screens: the name stands inside the ring, and every other act keeps its words above the thread. */
 @media (orientation: portrait) {
   [data-ready] .scene { padding-bottom: 27vh; }
+  [data-ready] .project-scene { padding-bottom: 23vh; }
   [data-ready] #contact { padding-bottom: 22vh; }
   [data-ready] #start { grid-template-columns: 1fr; gap: 1.5rem; padding-block: 7vh 5rem; align-content: start; }
   [data-ready] #start .statement { display: grid; place-content: center; justify-items: center; height: 82vw; margin-right: -3rem; text-align: center; }
@@ -249,6 +253,6 @@ html:has([data-ready]), html:has([data-ready]) body { height: 100dvh; overflow: 
   html:has([data-ready]), html:has([data-ready]) body { height: auto; overflow: visible; }
   .stage[data-ready], [data-ready] main { position: static; height: auto; background: none; opacity: 1; }
   .chapters, .next, .controls, .play, .sky, .veil, .thread { display: none !important; }
-  .scene, [data-ready] .scene { position: static; overflow: visible; visibility: visible !important; display: grid !important; padding-block: 2rem; break-inside: avoid; --bg: #fff; --fg: #000; --muted: #444; --accent: #000; background: none; box-shadow: none; }
+  .scene, [data-ready] .scene { position: static; overflow: visible; visibility: visible !important; display: grid !important; padding-block: 2rem; break-inside: avoid; --bg: #fff; --fg: #000; --muted: #444; --accent: #000; background: none; box-shadow: none; mask-image: none; }
   .reveal, .c { opacity: 1 !important; transform: none !important; }
 }

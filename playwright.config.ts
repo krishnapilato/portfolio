@@ -6,6 +6,8 @@ const port = 4322;
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
+  // A walk through the acts waits for every passage to settle, and takes most of the usual thirty seconds.
+  timeout: 60_000,
   forbidOnly: !!process.env["CI"],
   retries: 0,
   reporter: process.env["CI"] ? [["github"], ["list"]] : "list",

@@ -6,7 +6,7 @@ I’m Khova Krishna Pilato, a full stack software engineer in Pavia, Italy. A si
   <a href="https://krishnapilato.github.io/portfolio/">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/poster.webp">
-      <img src="docs/film.webp" width="960" alt="A gold ring bends under the pointer, turns into a wave and splits into colour. The thread draws a transit timeline, a folded page, a row of books and a map pin before returning to the ring.">
+      <img src="docs/film.webp" width="960" alt="A gold ring bends under the pointer, turns into a wave and splits into colour. The thread draws a transit timeline, a folded page, a row of books and a map pin, becomes two strings that answer each other, and returns to the ring.">
     </picture>
   </a>
 </p>
@@ -19,7 +19,7 @@ I’m Khova Krishna Pilato, a full stack software engineer in Pavia, Italy. A si
   <a href="https://krishnapilato.github.io/portfolio/#bimap">BiMap</a>
 </p>
 
-The 23-second preview is silent. On the site, touch a project title to set the drawing in motion. Turn on **Sound** and pluck the thread to hear the difference between Plico’s paper and Bookshelf’s wooden spines.
+The 30-second preview is silent. On the site, touch a project title to set the drawing in motion. Turn on **Sound** and pluck the thread to hear the difference between Plico’s paper and Bookshelf’s wooden spines.
 
 ## The idea
 
@@ -33,16 +33,16 @@ It is told in six acts. Each one opens with a question and answers it with a law
 | --- | --- | --- |
 | **Zero** | A line closes into a ring | Everything is measured from here |
 | **Inertia** | A wave that nothing pushes | Take the next step, then the one after it |
-| **Refraction** | A line bends at a pane of glass and opens into colours | A change of direction is not a break |
+| **Refraction** | A line bends at a pane of glass and opens into colours | Bent, not broken |
 | **Equilibrium** | The line lies down and becomes the horizon, at dawn | Calm is made of small corrections |
 | **Work** | A weight moves; then the thread draws every project | Effort counts when something moves |
-| **Resonance** | Two strings, in full daylight. Play one and the other answers | An invitation to write |
+| **Resonance** | Two strings. Play one and the other answers | An invitation to write |
 
 The night of the first act has become day by the last one, a little at a time.
 
 ## The thread is an instrument
 
-Slide along the thread to choose a note. Release it to hear a soft pluck inspired by the tanpura. A low bansuri answers in selected chapters. A quicker gesture brings the sound closer and sharpens the attack. Pull sideways and release to hear the note settle back into tune.
+Slide along the thread to choose a note. Release it to hear a soft pluck inspired by the tanpura. Each note of the melody moves the same thread, in the place where your hand would find it. A low bansuri joins in two chapters. A quicker gesture brings the sound closer and sharpens the attack. Pull sideways and release to hear the note settle back into tune.
 
 There are no recordings. The simulation determines the harmonics and position of each pluck. The sound fades while the thread settles. The material changes during each transition. In Refraction, a wave slows as it crosses the glass. In Resonance, one string sets the other moving. Each project has its own response too.
 
@@ -53,7 +53,7 @@ There are no recordings. The simulation determines the harmonics and position of
 - **Every passage** between two acts moves by the law of the act it leads to, and going back runs it the other way.
 - **Tab to a project link** to see the same gesture. Watch the impulse run along the shelf, lift the corner of a page or bounce the pin on the map.
 - **Every underline** is a string. Cross it with the pointer and it rings.
-- **No sound can stay on.** If a finger slips, a call comes in or the page freezes, the thread falls silent by itself in about half a second, and the melody never goes on for ever.
+- **No sound can stay on.** If a call comes in or the page freezes, the thread stops ringing by itself in about half a second. Every note ends by itself, and the melody plays once.
 - **A wrong address** leads to a page where the same thread writes 404 in a single stroke.
 
 ## For everyone

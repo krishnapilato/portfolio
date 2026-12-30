@@ -164,7 +164,7 @@ function setupThread(stage: HTMLElement, play: Play, ready: (thread: Thread) => 
 }
 
 // Sound is off until the reader asks for it, by its own button or by playing the string in the last act.
-function setupSound(stage: HTMLElement, scene: () => string | undefined): { scene: (id: string) => void; pluck: (place: number) => void; hand: Play; ask: () => Promise<void> } {
+function setupSound(stage: HTMLElement, scene: () => string | undefined, strike: Thread["strike"]): { scene: Sound["scene"]; pluck: () => number; hand: Play; ask: () => Promise<void> } {
   const button = stage.querySelector<HTMLButtonElement>("[data-sound]");
   let sound: Sound | undefined, on = false;
   let loading: Promise<Sound> | undefined;
@@ -174,7 +174,7 @@ function setupSound(stage: HTMLElement, scene: () => string | undefined): { scen
     on = next;
     button?.setAttribute("aria-pressed", String(on));
     try {
-      loading ??= import("./sound").then(module => module.startSound());
+      loading ??= import("./sound").then(module => module.startSound(strike));
       sound = await loading;
       if (ticket !== request) return;
       sound.on(on);
@@ -188,7 +188,8 @@ function setupSound(stage: HTMLElement, scene: () => string | undefined): { scen
     }
   };
   button?.addEventListener("click", () => { void turn(!on); });
-  return { scene: id => sound?.scene(id), pluck: place => sound?.pluck(place), hand: (gesture, ring) => sound?.hand(gesture, ring), ask: async () => { if (!on) await turn(true); } };
+  // Without audio the string still moves, where the first note would be.
+  return { scene: (id, arriving) => sound?.scene(id, arriving), pluck: () => sound ? sound.pluck() : .08, hand: (gesture, ring) => sound?.hand(gesture, ring), ask: async () => { if (!on) await turn(true); } };
 }
 
 export function startStory(stage: HTMLElement | null): void {
@@ -206,7 +207,7 @@ export function startStory(stage: HTMLElement | null): void {
   let lenis: Lenis | undefined;
   let thread: Thread | undefined;
   const stopResponse = projectTouch(stage, () => thread);
-  const sound = setupSound(stage, () => scenes[nav.active]?.id);
+  const sound = setupSound(stage, () => scenes[nav.destination]?.id, (along, speed) => { thread?.strike(along, speed); });
   const feel = (x: number, speed: number): void => { thread?.touch(x, speed); };
 
   // The Next link names the following chapter; from the last one it leads back to the start.
@@ -224,7 +225,12 @@ export function startStory(stage: HTMLElement | null): void {
     next.querySelector<HTMLElement>("[data-next-kind]")?.toggleAttribute("hidden", end);
   };
 
-  const measure = (): void => { stage.toggleAttribute("data-long", canScroll(scenes[nav.active], 1) || canScroll(scenes[nav.active], -1)); };
+  const measure = (): void => {
+    const scene = scenes[nav.active], scrolled = canScroll(scene, -1), long = scrolled || canScroll(scene, 1);
+    stage.toggleAttribute("data-long", long);
+    // The words of the first act stand inside the ring, and meet it only once they are scrolled.
+    stage.toggleAttribute("data-over", scrolled || (long && nav.active > 0));
+  };
 
   const show = (direction = 1): void => {
     const index = nav.reveal();
@@ -235,8 +241,8 @@ export function startStory(stage: HTMLElement | null): void {
       if (link.dataset["act"] === scene?.dataset["act"]) link.setAttribute("aria-current", "step");
       else link.removeAttribute("aria-current");
     });
-    // Going back lands at the end of the previous scene, where the reader left it.
-    if (scene) scene.scrollTop = direction > 0 ? 0 : scene.scrollHeight;
+    // Going back lands at the end of the previous scene, where the reader left it; the first act always opens on its ring.
+    if (scene) scene.scrollTop = direction > 0 || index === 0 ? 0 : scene.scrollHeight;
     measure();
     // One scene is on screen, so one Lenis: it takes over from where the scene now stands.
     lenis?.destroy();
@@ -282,7 +288,7 @@ export function startStory(stage: HTMLElement | null): void {
     const passage = passageTo(scenes[Math.max(nav.active, target)]);
     stopResponse();
     thread?.shape(incoming);
-    sound.scene(incoming.id);
+    sound.scene(incoming.id, true);
     const cut = begin(target, () => {
       settle(incoming);
       if (restoreFocus) incoming.querySelector<HTMLElement>("h1, h2, h3")?.focus({ preventScroll: true });
@@ -336,6 +342,7 @@ export function startStory(stage: HTMLElement | null): void {
   stage.getBoundingClientRect();
   stage.style.transition = "";
   addEventListener("resize", measure);
+  stage.addEventListener("scroll", measure, { passive: true, capture: true });
   void document.fonts.ready.then(measure);
   stage.dataset["state"] = "idle";
   // Lenis needs a clock only while it is interpolating a scroll.
@@ -368,8 +375,10 @@ export function startStory(stage: HTMLElement | null): void {
   motion?.addEventListener("click", () => { move(still); });
   reducedMotion.addEventListener("change", () => { move(!reducedMotion.matches); });
   stage.querySelector("[data-play]")?.addEventListener("click", () => {
-    thread?.touch(innerWidth * .28, 2.6);
-    void sound.ask().then(() => { sound.pluck(.24); });
+    void sound.ask().then(() => {
+      const place = sound.pluck();
+      if (place) thread?.strike(place, 2.6);
+    });
   });
   setupTouch(stage, () => still, feel);
   // In the list of projects the thread draws the one under the pointer, and goes back to its weight afterwards.

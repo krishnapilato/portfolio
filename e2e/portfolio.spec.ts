@@ -211,6 +211,8 @@ test("touch swipe advances one chapter and can go back", async ({ page, context 
     await drag([.8, .87], [.8, .87]);
     return page.locator("[data-near]").count();
   }).toBe(1);
+  // Those taps leave the thread swinging about as far as a finger reaches: it comes to rest before the next one.
+  await new Promise(resolve => setTimeout(resolve, 1500));
   await drag([.8, .87], [.2, .87]);
   await expect(page.locator("[data-story]")).toHaveAttribute("data-state", "idle");
   await expect(page).toHaveURL(/#equilibrium$/);
@@ -443,7 +445,7 @@ test("contact links are safe and include Instagram", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Instagram", exact: true })).toHaveAttribute("href", "https://www.instagram.com/khovakrishnapilato/");
   await expect(page.locator('a[href^="mailto:"]')).toHaveAttribute("href", "mailto:krishnak.pilato@gmail.com");
   await expect(page.locator("#contact")).toContainText("I’m happily working at ATM, Azienda Trasporti Milanesi, and not looking for a new job.");
-  await expect(page.locator("#contact")).toContainText("Collaborations and side projects are welcome: if you have one, get in touch.");
+  await expect(page.locator("#contact")).toContainText("Collaborations and side projects are welcome.");
   await expect(page.getByRole("button", { name: "Copy address" })).toHaveCount(0);
 });
 
@@ -485,6 +487,51 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 640 }
     for (const id of PROJECTS) { await ready(page, `#${id}`); await chapter(page, id); await reachable(); }
   });
 }
+
+for (const [width, height] of [[1534, 710], [1536, 689], [1280, 720]] as const) {
+  test(`the thread keeps its colour while the words leave it room, at ${width}×${height}`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "The drawing beside the words belongs to a wide window.");
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await ready(page, "#work");
+    const thread = page.locator("canvas.thread");
+    await expect(thread).toBeAttached();
+    const horizon = await page.locator(".sky").evaluate(sky => sky.getBoundingClientRect().bottom);
+    for (const id of ["work", ...PROJECTS]) {
+      await page.evaluate(hash => { location.hash = hash; }, id);
+      await chapter(page, id);
+      await expect(thread, id).toHaveCSS("opacity", "1");
+      const { hidden, end } = await page.locator(`#${id}`).evaluate(scene => ({
+        hidden: scene.scrollHeight - scene.clientHeight,
+        end: Math.max(...[...scene.querySelectorAll(".statement, .reading")].map(words => words.getBoundingClientRect().bottom)),
+      }));
+      expect(hidden, id).toBeLessThanOrEqual(2);
+      expect(end, id).toBeLessThan(horizon);
+    }
+  });
+}
+
+test("the opening ring keeps its colour on a short phone, until the words move over it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await ready(page);
+  const thread = page.locator("canvas.thread");
+  await expect(thread).toHaveCSS("opacity", "1");
+  await page.locator("#start").evaluate(scene => { scene.scrollTop = scene.scrollHeight; });
+  await expect(thread).toHaveCSS("opacity", "0.14");
+  await page.keyboard.press("End");
+  await chapter(page, "contact");
+  await page.keyboard.press("Home");
+  await chapter(page, "start");
+  await expect(thread).toHaveCSS("opacity", "1");
+});
+
+test("on paper no act loses its last lines", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await ready(page, "#work");
+  await expect(page.locator("[data-story]")).toHaveAttribute("data-long", "");
+  await page.emulateMedia({ media: "print" });
+  for (const id of SCENES) await expect(page.locator(`#${id}`)).toHaveCSS("mask-image", "none");
+});
 
 test("a long scene scrolls to its end before the next chapter", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 480 });
@@ -920,7 +967,7 @@ test("sound is silent until asked for, and the last act can be played", async ({
 test("no sound can stay on: it ends with the frames that carry it, and the melody ends by itself", async ({ page }) => {
   await page.addInitScript(() => {
     // The voice of the thread, before the room: the only sound without a length of its own.
-    let voice: AnalyserNode | undefined, started = 0, haste = 1;
+    let voice: AnalyserNode | undefined, started = 0, soonest = Infinity, haste = 1;
     AudioNode.prototype.connect = new Proxy(AudioNode.prototype.connect, {
       apply(connect, node: AudioNode, targets: [AudioNode]) {
         if (node instanceof GainNode && targets[0] instanceof BiquadFilterNode) {
@@ -931,7 +978,12 @@ test("no sound can stay on: it ends with the frames that carry it, and the melod
       },
     });
     AudioBufferSourceNode.prototype.start = new Proxy(AudioBufferSourceNode.prototype.start, {
-      apply(start, node: AudioBufferSourceNode, when: [number?]) { started++; Reflect.apply(start, node, when); },
+      apply(start, node: AudioBufferSourceNode, when: [number?]) {
+        const wait = (when[0] ?? 0) - node.context.currentTime;
+        started++;
+        if (wait > .01) soonest = Math.min(soonest, wait);
+        Reflect.apply(start, node, when);
+      },
     });
     const clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime")?.get;
     Object.defineProperty(BaseAudioContext.prototype, "currentTime", { get(this: BaseAudioContext) { return (clock?.call(this) as number) * haste; } });
@@ -943,10 +995,11 @@ test("no sound can stay on: it ends with the frames that carry it, and the melod
       freeze: () => { frozen = true; },
       hurry: () => { haste = 30; },
       started: () => started,
+      soonest: () => soonest,
       seconds: () => voice?.context.currentTime ?? 0,
     } });
   });
-  const probe = (name: "level" | "freeze" | "hurry" | "started" | "seconds") => page.evaluate(what => (window as unknown as { probe: Record<string, () => number> }).probe[what]?.() ?? 0, name);
+  const probe = (name: "level" | "freeze" | "hurry" | "started" | "soonest" | "seconds") => page.evaluate(what => (window as unknown as { probe: Record<string, () => number> }).probe[what]?.() ?? 0, name);
   await ready(page, "#contact");
   await page.getByRole("button", { name: "Play the string" }).click();
   await expect.poll(() => probe("level")).toBeGreaterThan(.01);
@@ -955,12 +1008,53 @@ test("no sound can stay on: it ends with the frames that carry it, and the melod
   await expect.poll(() => probe("level"), { timeout: 1500 }).toBeLessThan(.001);
   // The phrase is scheduled once. Even after 90 seconds of audio time,
   // reading without touching the thread must never trigger another note.
+  // Seven for the phrase that gives way, one for the string, and one for the string that answers at the first press.
   const played = await probe("started");
-  expect(played).toBeGreaterThan(0);
+  expect(played).toBe(9);
+  // One press is one attack: what gives way was not to start before it had faded.
+  expect(await probe("soonest")).toBeGreaterThan(.3);
   await probe("hurry");
   const start = await probe("seconds");
   await expect.poll(() => probe("seconds"), { timeout: 6500 }).toBeGreaterThan(start + 90);
   expect(await probe("started")).toBe(played);
+});
+
+test("every note of a phrase moves the thread as it sounds, where a hand would find it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const load = WebAssembly.instantiateStreaming.bind(WebAssembly);
+    const notes: number[] = [], heard: number[] = [], seen: { note: number; at: number }[] = [];
+    let context: BaseAudioContext | undefined;
+    AudioBufferSourceNode.prototype.start = new Proxy(AudioBufferSourceNode.prototype.start, {
+      apply(start, node: AudioBufferSourceNode, when: [number]) { context = node.context; heard.push(when[0]); Reflect.apply(start, node, when); },
+    });
+    WebAssembly.instantiateStreaming = async source => {
+      const { instance, module } = await load(source);
+      const { strike, tanpura, pitch } = instance.exports as Record<"strike" | "tanpura" | "pitch", (a: number, b?: number) => number>;
+      return { module, instance: { exports: { ...instance.exports,
+        tanpura: (frequency: number, force: number) => { notes.push(frequency); return tanpura(frequency, force); },
+        strike: (point: number, speed: number) => {
+          // The strikes of the controls have other speeds.
+          if (speed > 1 && speed < 1.5) seen.push({ note: 165 * pitch(point / 511) / pitch(0), at: context?.currentTime ?? 0 });
+          strike(point, speed);
+        },
+      } } };
+    };
+    Object.assign(window, { phrase: { notes, heard, seen } });
+  });
+  await ready(page, "#portfolio");
+  await expect(page.locator("canvas.thread")).toBeAttached();
+  // Asked for on the way, the sound already belongs to the act that is coming.
+  await page.keyboard.press("ArrowRight");
+  await page.locator("[data-sound]").dispatchEvent("click");
+  const phrase = () => page.evaluate(() => (window as unknown as { phrase: { notes: number[]; heard: number[]; seen: { note: number; at: number }[] } }).phrase);
+  await expect.poll(async () => (await phrase()).seen.length, { timeout: 9000 }).toBe(6);
+  const { notes, heard, seen } = await phrase();
+  expect(notes).toHaveLength(6);
+  seen.forEach(({ note, at }, i) => {
+    expect(note).toBeCloseTo(notes[i] ?? NaN, 2);
+    expect(at - (heard[i] ?? NaN)).toBeGreaterThanOrEqual(0);
+    expect(at - (heard[i] ?? NaN)).toBeLessThan(.25);
+  });
 });
 
 test("the reader can stop the motion, and the story still works", async ({ page }) => {
